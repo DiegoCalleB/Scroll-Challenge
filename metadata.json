@@ -1,0 +1,8 @@
+{
+  "name": "SCROLL CHALLENGE: The Ultimate Scrolling Sport",
+  "description": "The ultimate physics-based scrolling game with a heavy-drum friction engine, global leaderboards, and neon aesthetics.",
+  "requestFramePermissions": [
+    "vibrate"
+  ],
+  "majorCapabilities": []
+}
