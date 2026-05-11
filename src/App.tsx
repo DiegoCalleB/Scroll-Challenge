@@ -263,6 +263,10 @@ export default function App() {
       const saved = localStorage.getItem('sc_burnout_opt');
       return saved === null ? true : saved === 'true';
   });
+  const [soundEnabledSetting, setSoundEnabledSetting] = useState<boolean>(() => {
+      const saved = localStorage.getItem('sc_sound_opt');
+      return saved === null ? true : saved === 'true';
+  });
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
 
   const [uiMode, setUiMode] = useState<Mode>('menu');
@@ -322,6 +326,11 @@ export default function App() {
       gameState.current.burnoutEnabled = burnoutEnabledSetting;
       localStorage.setItem('sc_burnout_opt', String(burnoutEnabledSetting));
   }, [burnoutEnabledSetting]);
+
+  useEffect(() => {
+      audio.setEnabled(soundEnabledSetting);
+      localStorage.setItem('sc_sound_opt', String(soundEnabledSetting));
+  }, [soundEnabledSetting]);
 
   const bgContainerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -416,9 +425,11 @@ export default function App() {
             if (s.multiplayer.currentPlayer < s.multiplayer.numPlayers) {
                 s.mode = 'multi_transition';
                 setUiModeRef.current('multi_transition');
+                audio.playClick();
             } else {
                 s.mode = 'multi_results';
                 setUiModeRef.current('multi_results');
+                audio.playSuccess();
             }
             return;
         }
@@ -446,6 +457,12 @@ export default function App() {
         s.isNewRecord = isNewLocalBest;
         s.mode = 'gameover';
         setUiModeRef.current('gameover');
+
+        if (isNewLocalBest || (played === 'target' && newScoreValue >= 90)) {
+            audio.playSuccess();
+        } else {
+            audio.playGameOver();
+        }
 
         // --- ADDICTIVE JUICE: Add XP for progression ---
         let xpGained = Math.floor(played === 'target' ? newScoreValue * 5 : s.depth / 2);
@@ -477,6 +494,7 @@ export default function App() {
 
     const triggerMilestone = async (name: string, depth: number, desc: string, icon?: any) => {
         try { await Haptics.vibrate(); } catch(e){}
+        audio.playMilestone();
         setFlashMilestoneRef.current({ name, depth, desc, icon });
         setTimeout(() => {
             setFlashMilestoneRef.current(null);
@@ -683,7 +701,12 @@ export default function App() {
             let timeLimit = false;
 
             if ((state.mode === 'time' || timeLimit) && state.hasStarted) {
+                const prevSecond = Math.ceil(state.timeLeft);
                 state.timeLeft -= 1/60;
+                const nowSecond = Math.ceil(state.timeLeft);
+                if (nowSecond < prevSecond && nowSecond <= 3 && nowSecond > 0) {
+                    audio.playTick();
+                }
                 if (state.timeLeft <= 0) {
                     state.timeLeft = 0;
                     triggerGameOver();
@@ -718,6 +741,7 @@ export default function App() {
                         state.isJammed = true;
                         state.jamEndTime = now + 3000;
                         try { Haptics.vibrate(); } catch(e){}
+                        audio.playJam();
                     }
                 }
             } else {
@@ -850,6 +874,8 @@ export default function App() {
   }, []);
 
   const startGame = (targetMode: 'dive' | 'time' | 'target', multiPlayers: number = 1, playerNames: string[] = [], useGolfTheme: boolean = false) => {
+    audio.init();
+    audio.playClick();
     const state = gameState.current;
     state.mode = targetMode;
     state.playedMode = targetMode;
@@ -891,11 +917,12 @@ export default function App() {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    audio.init();
     const state = gameState.current;
     if (state.mode === 'menu' || state.mode === 'gameover') return;
     if (state.isJammed) return;
 
-    if ((state.mode === 'dive' || state.mode === 'target') && state.swipesLeft <= 0) return; 
+    if ((state.mode === 'dive' || state.mode === 'target') && state.swipesLeft <= 0) return;
 
     state.isDragging = true;
     state.lastY = e.clientY;
@@ -928,6 +955,9 @@ export default function App() {
     if (state.isDragging) {
         state.isDragging = false;
         state.hasStarted = true;
+        if (Math.abs(state.velocity) > 5) {
+            audio.playSwipe(state.velocity);
+        }
         if (state.mode === 'dive' || state.mode === 'target') {
             state.swipesLeft--;
         }
@@ -1072,13 +1102,15 @@ export default function App() {
               <LeaderboardOverlay onClose={() => setShowLeaderboard(false)} lang={lang} />
           )}
           {uiMode === 'menu' && showProfile && (
-              <ProfileOverlay 
-                localNickname={localNickname} 
-                setLocalNickname={setLocalNickname} 
-                onClose={() => setShowProfile(false)} 
-                lang={lang} 
+              <ProfileOverlay
+                localNickname={localNickname}
+                setLocalNickname={setLocalNickname}
+                onClose={() => setShowProfile(false)}
+                lang={lang}
                 burnoutEnabled={burnoutEnabledSetting}
                 setBurnoutEnabled={setBurnoutEnabledSetting}
+                soundEnabled={soundEnabledSetting}
+                setSoundEnabled={setSoundEnabledSetting}
               />
           )}
           {uiMode === 'multi_transition' && (
@@ -1573,20 +1605,24 @@ function LeaderboardOverlay({ onClose, lang }: { onClose: ()=>void, lang: Langua
     );
 }
 
-function ProfileOverlay({ 
+function ProfileOverlay({
     localNickname,
     setLocalNickname,
-    onClose, 
-    lang, 
-    burnoutEnabled, 
-    setBurnoutEnabled 
-}: { 
+    onClose,
+    lang,
+    burnoutEnabled,
+    setBurnoutEnabled,
+    soundEnabled,
+    setSoundEnabled
+}: {
     localNickname: string,
     setLocalNickname: (v: string)=>void,
-    onClose: ()=>void, 
+    onClose: ()=>void,
     lang: Language,
     burnoutEnabled: boolean,
-    setBurnoutEnabled: (v: boolean)=>void
+    setBurnoutEnabled: (v: boolean)=>void,
+    soundEnabled: boolean,
+    setSoundEnabled: (v: boolean)=>void
 }) {
     const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
     const [nickname, setNickname] = useState(localNickname);
@@ -1626,19 +1662,37 @@ function ProfileOverlay({
                      />
                  </div>
 
-                 <div className="w-full mb-10 flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-xl">
+                 <div className="w-full mb-3 flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-xl">
                      <div className="flex flex-col text-left">
                         <span className="text-white font-mono text-[10px] uppercase tracking-wider">{t('burnoutToggle')}</span>
                         <span className="text-cyan-400 font-bold text-[10px] mt-1">
                             {burnoutEnabled ? t('burnoutEnabled') : t('burnoutDisabled')}
                         </span>
                      </div>
-                     <button 
+                     <button
                         onClick={() => setBurnoutEnabled(!burnoutEnabled)}
                         className={`w-10 h-5 rounded-full relative transition-colors duration-300 ${burnoutEnabled ? 'bg-cyan-500' : 'bg-white/20'}`}
                      >
-                        <motion.div 
+                        <motion.div
                             animate={{ x: burnoutEnabled ? 20 : 0 }}
+                            className="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow-lg"
+                        />
+                     </button>
+                 </div>
+
+                 <div className="w-full mb-10 flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-xl">
+                     <div className="flex flex-col text-left">
+                        <span className="text-white font-mono text-[10px] uppercase tracking-wider">{t('soundToggle')}</span>
+                        <span className="text-cyan-400 font-bold text-[10px] mt-1">
+                            {soundEnabled ? t('soundEnabled') : t('soundDisabled')}
+                        </span>
+                     </div>
+                     <button
+                        onClick={() => setSoundEnabled(!soundEnabled)}
+                        className={`w-10 h-5 rounded-full relative transition-colors duration-300 ${soundEnabled ? 'bg-cyan-500' : 'bg-white/20'}`}
+                     >
+                        <motion.div
+                            animate={{ x: soundEnabled ? 20 : 0 }}
                             className="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow-lg"
                         />
                      </button>
