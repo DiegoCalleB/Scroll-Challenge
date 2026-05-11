@@ -7,3 +7,8 @@ coverage/
 .env*
 !.env.example
 .claude/
+
+# Android signing - never commit secrets
+android/keystore.properties
+*.jks
+*.keystore
