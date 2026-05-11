@@ -1155,14 +1155,6 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
     }
     return Array(8).fill('');
   });
-  const [multiplayerUnlocked, setMultiplayerUnlocked] = useState(true);
-  const [showPaywall, setShowPaywall] = useState(false);
-  const [purchaseLoading, setPurchaseLoading] = useState(false);
-
-  const handlePurchase = async () => {
-    // Multiplayer is now free and local
-  };
-
   const handleNameChange = (idx: number, name: string) => {
       const newNames = [...playerNames];
       newNames[idx] = name;
