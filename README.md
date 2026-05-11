@@ -1,20 +1,23 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# SCROLL CHALLENGE
 
-# Run and deploy your AI Studio app
+El deporte de scroll definitivo. Basado en física, inercia y precisión.
 
-This contains everything you need to run your app locally.
+## Características (100% Local)
 
-View your app in AI Studio: https://ai.studio/apps/3d904362-4811-4346-8ffc-9516ea7b466b
+- **Modo Libre:** 1 swipe brutal para ver cuánta distancia alcanzas.
+- **Sprint 15s:** Consigue la máxima distancia en 15 segundos sin "quemar" el sistema.
+- **Objetivo:** Frena en el punto exacto (3 intentos).
+- **Multijugador Local:** Juega con hasta 8 amigos en el mismo dispositivo.
+- **Rankings Locales:** Tus récords se guardan en el navegador.
 
-## Run Locally
+## Ejecución Local
 
-**Prerequisites:**  Node.js
+**Requisitos:** Node.js
 
-
-1. Install dependencies:
+1. Instalar dependencias:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
+2. Ejecutar la app:
    `npm run dev`
+
+---
+*Versión simplificada y 100% local.*

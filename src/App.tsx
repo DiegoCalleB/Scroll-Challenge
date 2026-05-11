@@ -1155,58 +1155,12 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
     }
     return Array(8).fill('');
   });
-  const [multiplayerUnlocked, setMultiplayerUnlocked] = useState(() => localStorage.getItem('multiplayerUnlocked') === 'true');
-  const [hasPlayedMultiplayerFree, setHasPlayedMultiplayerFree] = useState(() => localStorage.getItem('hasPlayedMultiplayerFree') === 'true');
+  const [multiplayerUnlocked, setMultiplayerUnlocked] = useState(true);
   const [showPaywall, setShowPaywall] = useState(false);
   const [purchaseLoading, setPurchaseLoading] = useState(false);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('checkout_success') === 'true') {
-      setMultiplayerUnlocked(true);
-      localStorage.setItem('multiplayerUnlocked', 'true');
-      window.history.replaceState({}, document.title, window.location.pathname);
-    } else if (params.get('checkout_canceled') === 'true') {
-      setShowPaywall(true);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-  }, []);
-
   const handlePurchase = async () => {
-    let paymentWindow: Window | null = null;
-    if (window !== window.top) {
-        paymentWindow = window.open('', '_blank');
-        if (paymentWindow) {
-            paymentWindow.document.write('<div style="font-family:sans-serif; text-align:center; padding-top:20px;">Cargando pago seguro / Loading payment gateway...</div>');
-        } else {
-            alert("Por favor, permite las ventanas emergentes (popups) en tu navegador para continuar, o abre la app en una pestaña nueva.");
-            return;
-        }
-    }
-    
-    try {
-      setPurchaseLoading(true);
-      const response = await fetch('/api/create-checkout-session', {
-        method: 'POST',
-      });
-      const data = await response.json();
-      if (data.url) {
-        if (paymentWindow) {
-           paymentWindow.location.href = data.url;
-        } else {
-           window.location.href = data.url;
-        }
-      } else {
-        if (paymentWindow) paymentWindow.close();
-        alert("Error de pago: Añade tu clave de Stripe en las variables de entorno.");
-      }
-    } catch (e: any) {
-      if (paymentWindow) paymentWindow.close();
-      console.error(e);
-      alert("Error: " + e.message);
-    } finally {
-      setPurchaseLoading(false);
-    }
+    // Multiplayer is now free and local
   };
 
   const handleNameChange = (idx: number, name: string) => {
@@ -1298,20 +1252,12 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
                     )}
 
                     <button onClick={() => { 
-                           if (numPlayers > 1 && !multiplayerUnlocked && hasPlayedMultiplayerFree) {
-                               setShowPaywall(true);
-                           } else {
-                               if (numPlayers > 1 && !multiplayerUnlocked) {
-                                   setHasPlayedMultiplayerFree(true);
-                                   localStorage.setItem('hasPlayedMultiplayerFree', 'true');
-                               }
                                const modeToStart = showPartyConfig;
                                setShowPartyConfig(null); 
                                onStart(modeToStart, numPlayers, playerNames, targetGolfMode); 
-                           }
                         }} 
                         className={`w-full py-4 text-black font-black italic tracking-widest text-xl rounded transition-colors mb-4 uppercase ${showPartyConfig === 'time' ? 'bg-red-500 hover:bg-red-400 shadow-[0_0_20px_rgba(239,68,68,0.4)]' : showPartyConfig === 'dive' ? 'bg-cyan-500 hover:bg-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.4)]' : 'bg-yellow-500 hover:bg-yellow-400 shadow-[0_0_20px_rgba(234,179,8,0.4)]'}`}>
-                        {numPlayers === 1 ? (showPartyConfig === 'time' ? t('sprint15') : showPartyConfig === 'dive' ? t('singleFlick') : t('targetModeTitle')) : (multiplayerUnlocked || !hasPlayedMultiplayerFree ? t('startParty') : t('startParty') + ' 🔒')}
+                        {numPlayers === 1 ? (showPartyConfig === 'time' ? t('sprint15') : showPartyConfig === 'dive' ? t('singleFlick') : t('targetModeTitle')) : t('startParty')}
                     </button>
                     <button onClick={() => setShowPartyConfig(null)} className="text-white/50 hover:text-white uppercase font-mono text-xs tracking-widest p-2">
                         {t('closeBtn')}
@@ -1320,31 +1266,6 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
             </div>
         )}
 
-        {showPaywall && (
-            <div className="absolute inset-0 z-[70] flex items-center justify-center bg-black/90 backdrop-blur-lg px-4">
-                <div className="flex flex-col items-center p-8 bg-zinc-900 border border-green-500/30 rounded-3xl max-w-sm w-full shadow-[0_0_50px_rgba(34,197,94,0.2)]">
-                    <div className="w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center mb-4 border border-green-500/30">
-                        <span className="text-3xl text-green-400 font-black">€2</span>
-                    </div>
-                    <h2 className="text-3xl font-black italic tracking-tighter text-white mb-2 uppercase text-center">{lang === 'es' ? 'Desbloquea Multijugador' : 'Unlock Multiplayer'}</h2>
-                    <p className="text-center text-white/70 font-mono text-sm mb-2 leading-relaxed">
-                        {lang === 'es' ? 'Juega a Scroll Challenge con hasta 8 amigos en el mismo dispositivo conectando los marcadores en tiempo real.' : 'Play Scroll Challenge with up to 8 friends on the same device and challenge them.'}
-                    </p>
-                    {numPlayers > 1 && (
-                        <p className="text-center text-green-400 font-mono text-sm mb-8 font-bold">
-                            {lang === 'es' ? `(Sale a ${(2 / numPlayers).toFixed(2)}€ por persona)` : `(That's ${(2 / numPlayers).toFixed(2)}€ per person)`}
-                        </p>
-                    )}
-                    
-                    <button onClick={handlePurchase} disabled={purchaseLoading} className="w-full py-4 bg-green-600 hover:bg-green-500 text-white font-black italic tracking-widest text-xl rounded transition-colors mb-4 uppercase shadow-[0_0_20px_rgba(34,197,94,0.4)] disabled:opacity-50">
-                        {purchaseLoading ? (lang === 'es' ? 'CARGANDO...' : 'LOADING...') : (lang === 'es' ? 'COMPRAR AHORA' : 'BUY NOW')}
-                    </button>
-                    <button onClick={() => setShowPaywall(false)} className="text-white/50 hover:text-white uppercase font-mono text-xs tracking-widest p-2">
-                        {t('closeBtn')}
-                    </button>
-                </div>
-            </div>
-        )}
 
         <div className="max-w-4xl w-full p-6 md:p-8 flex flex-col items-center overflow-y-auto max-h-screen no-scrollbar relative">
              <div className="w-full flex justify-between items-center mb-12 sm:absolute sm:top-6 sm:inset-x-0 sm:px-8 pointer-events-none">
