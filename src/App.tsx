@@ -383,7 +383,7 @@ async function shareDailyResult(cfg: DailyConfig, result: DailyResult, lang: Lan
     const pct = result.score;
     const filled = Math.round(pct / 10);
     let fillEmoji = '🟥';
-    if (pct >= 100) fillEmoji = '🟩';
+    if (pct >= TARGET_HIT_THRESHOLD) fillEmoji = '🟩';
     else if (pct >= 70) fillEmoji = '🟨';
     else if (pct >= 40) fillEmoji = '🟧';
     const bar = fillEmoji.repeat(filled) + '⬜'.repeat(Math.max(0, 10 - filled));
@@ -874,7 +874,7 @@ export default function App() {
                     // draw ball
                     ctx.fillStyle = 'white';
                     ctx.beginPath();
-                    const isPerfect = parseFloat(((state.depth > state.targetDepth ? 0 : state.depth / state.targetDepth) * 100).toFixed(1)) === 100;
+                    const isPerfect = parseFloat(((state.depth > state.targetDepth ? 0 : state.depth / state.targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD;
                     
                     if (state.mode === 'multi_results' || state.mode === 'menu') {
                          // Hide ball in menu or results
@@ -1832,7 +1832,7 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
           const pct = mode === 'target' ? scoreVal : Math.min(100, scoreVal);
           const filled = Math.round(pct / 10);
           let fillEmoji = '🟥';
-          if (pct >= 100) fillEmoji = '🟩';
+          if (pct >= TARGET_HIT_THRESHOLD) fillEmoji = '🟩';
           else if (pct >= 70) fillEmoji = '🟨';
           else if (pct >= 40) fillEmoji = '🟧';
           const bar = fillEmoji.repeat(filled) + '⬜'.repeat(Math.max(0, 10 - filled));
@@ -1898,7 +1898,7 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
                      </div>
                      
                      <div className="text-yellow-400/80 tracking-widest font-mono text-sm mb-2 uppercase font-bold">{t('accuracyLabel')}</div>
-                     <div className={`text-7xl sm:text-8xl font-black tracking-tighter ${golfMode && parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) !== 100 ? 'text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] border-red-500/30' : golfMode ? 'text-green-400 drop-shadow-[0_0_20px_rgba(74,222,128,0.8)] border-green-400/30' : 'text-yellow-400 drop-shadow-[0_0_20px_rgba(253,224,71,0.8)] border-yellow-400/30'} mb-2 bg-black/60 px-8 py-4 rounded-2xl border`}>
+                     <div className={`text-7xl sm:text-8xl font-black tracking-tighter ${golfMode && parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) < TARGET_HIT_THRESHOLD ? 'text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] border-red-500/30' : golfMode ? 'text-green-400 drop-shadow-[0_0_20px_rgba(74,222,128,0.8)] border-green-400/30' : 'text-yellow-400 drop-shadow-[0_0_20px_rgba(253,224,71,0.8)] border-yellow-400/30'} mb-2 bg-black/60 px-8 py-4 rounded-2xl border`}>
                          {depth > targetDepth ? 0 : parseFloat(((depth / targetDepth) * 100).toFixed(1))}%
                      </div>
                      
@@ -1916,9 +1916,9 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
                                 className="absolute bottom-2 w-3 h-3 bg-white rounded-full shadow-inner z-10"
                                 initial={{ left: 16 }}
                                 animate={{ 
-                                    left: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) === 100 ? 'calc(100% - 37px)' : 'calc(100% - 80px)',
-                                    y: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) === 100 ? [0, -20, 0, 10] : [0, -20, 0],
-                                    scale: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) === 100 ? [1, 1, 1, 0] : 1
+                                    left: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? 'calc(100% - 37px)' : 'calc(100% - 80px)',
+                                    y: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? [0, -20, 0, 10] : [0, -20, 0],
+                                    scale: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? [1, 1, 1, 0] : 1
                                 }}
                                 transition={{ duration: 1.5, type: 'spring', bounce: 0.4 }}
                             />
@@ -1929,8 +1929,8 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
                      )}
 
                      {golfMode && (
-                        <div className={`font-black italic tracking-widest text-4xl mb-6 ${parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) === 100 ? 'text-green-400' : 'text-red-500'}`}>
-                            {parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) === 100 ? (lang === 'es' ? '¡HOYO EN UNO!' : 'HOLE IN ONE!') : (lang === 'es' ? '¡FALLO!' : 'MISS!')}
+                        <div className={`font-black italic tracking-widest text-4xl mb-6 ${parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? 'text-green-400' : 'text-red-500'}`}>
+                            {parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? (lang === 'es' ? '¡HOYO EN UNO!' : 'HOLE IN ONE!') : (lang === 'es' ? '¡FALLO!' : 'MISS!')}
                         </div>
                      )}
                  </div>
@@ -2091,8 +2091,8 @@ function LeaderboardOverlay({ onClose, lang }: { onClose: ()=>void, lang: Langua
                                     </div>
                                 </div>
                                 <div className="font-mono text-cyan-300 text-lg sm:text-xl font-bold shrink-0 ml-2">
-                                    {mode === 'target' && s.depth === 100 ? t('bullseye') : s.depth.toFixed(1)}
-                                    {!(mode === 'target' && s.depth === 100) && <span className="text-[10px] text-white/40 ml-1">{mode === 'target' ? '%' : 'cm'}</span>}
+                                    {mode === 'target' && s.depth >= TARGET_HIT_THRESHOLD ? t('bullseye') : s.depth.toFixed(1)}
+                                    {!(mode === 'target' && s.depth >= TARGET_HIT_THRESHOLD) && <span className="text-[10px] text-white/40 ml-1">{mode === 'target' ? '%' : 'cm'}</span>}
                                 </div>
                             </div>
                         )})
@@ -2275,10 +2275,10 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
     let losers: typeof sortedScores = [];
 
     if (isGolf) {
-        winners = sortedScores.filter(s => s.acc === 100);
-        topScore = winners.length > 0 ? 100 : -1;
+        winners = sortedScores.filter(s => s.acc >= TARGET_HIT_THRESHOLD);
+        topScore = winners.length > 0 ? winners[0].acc : -1;
         // Castigo solo al/los más alejados del objetivo (por distancia absoluta).
-        const nonWinners = sortedScores.filter(s => s.acc !== 100);
+        const nonWinners = sortedScores.filter(s => s.acc < TARGET_HIT_THRESHOLD);
         if (nonWinners.length > 0) {
             const distOf = (s: typeof sortedScores[number]) => Math.abs(s.depth - state.targetDepth);
             const worstDist = Math.max(...nonWinners.map(distOf));
