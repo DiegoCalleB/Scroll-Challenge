@@ -486,7 +486,13 @@ async function shareDailyResult(cfg: DailyConfig, result: DailyResult, lang: Lan
     const bar = fillEmoji.repeat(filled) + '⬜'.repeat(Math.max(0, 10 - filled));
     const scoreLabel = `${pct.toFixed(0)}%`;
     const text = `⛳ Scroll Challenge · Daily #${cfg.dayNumber}\n${t('targetHit')} GOLF · ${cfg.targetDepth}cm\n${bar} ${scoreLabel}\n\n${PLAYSTORE_URL}`;
-    return shareText(t('heroTitle'), text, t('dailyCopied'));
+    return shareResult(t('heroTitle'), text, {
+        mode: 'daily',
+        score: result.score,
+        targetDepth: cfg.targetDepth,
+        dayNumber: cfg.dayNumber,
+        isRecord: false,
+    }, t('dailyCopied'));
 }
 
 function grantDailyBonus(date: string): void {
@@ -1943,7 +1949,14 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
           text += `\n\n${PLAYSTORE_URL}`;
       }
 
-      const shareSucceeded = await shareText(t('heroTitle'), text, t('shareAlert'));
+      const cardData: ShareCardData = {
+          mode: dailyConfig ? 'daily' : mode === 'target' ? 'target' : mode === 'time' ? 'time' : 'dive',
+          score: scoreVal,
+          targetDepth: (mode === 'target' || dailyConfig) ? targetDepth : undefined,
+          dayNumber: dailyConfig?.dayNumber,
+          isRecord: isNewRecord,
+      };
+      const shareSucceeded = await shareResult(t('heroTitle'), text, cardData, t('shareAlert'));
 
       if (shareSucceeded && dailyConfig) {
           try {
