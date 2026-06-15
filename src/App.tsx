@@ -7,6 +7,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Share } from '@capacitor/share';
 import { Shovel, Bone, ThumbsUp, Eye, Shield, Flame, Crown, Zap, Timer, Target as TargetIcon, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { audio } from './audio';
 
@@ -16,7 +17,7 @@ const TRANSLATIONS = {
     heroSub: "THE ULTIMATE SCROLLING SPORT",
     loginBtn: "LOGIN WITH GOOGLE",
     rankingsBtn: "RANKINGS",
-    singleFlick: "SINGLE FLICK",
+    singleFlick: "ONE SHOT",
     singleFlickDesc: "1 brutal swipe.\nMax Inertia.",
     bestOdometer: "BEST:",
     sprint15: "15s SPRINT",
@@ -37,8 +38,8 @@ const TRANSLATIONS = {
     worldRankings: "WORLD RANKINGS",
     authRequired: "AUTH REQUIRED",
     closeBtn: "CLOSE",
-    dive: "DIVE",
-    time: "TIME",
+    dive: "SHOT",
+    time: "SPRINT",
     target: "TARGET",
     global: "GLOBAL",
     fetchingCloud: "FETCHING CLOUD DATA...",
@@ -95,13 +96,40 @@ const TRANSLATIONS = {
     retryLevel: "RETRY LEVEL",
     arcadeCompleted: "ARCADE COMPLETED!",
     partyMode: "PARTY MODE", players: "PLAYERS", passDevice: "PASS THE DEVICE TO", player: "PLAYER", ready: "READY", results: "FINAL RESULTS", accuracy: "ACCURACY", winner: "WINS!", tie: "IT'S A TIE!", startParty: "START PARTY", targetDepthIs: "TARGET IS",
+    dailyTitle: "DAILY CHALLENGE",
+    dailyDay: "DAY",
+    dailyStreak: "STREAK",
+    dailyDone: "PLAYED",
+    dailyAgain: "PLAY AGAIN",
+    dailyPlay: "PLAY DAILY",
+    dailyShareBtn: "SHARE",
+    dailyCopied: "Copied to clipboard",
+    dailyDesc: "Same challenge for everyone. New every 24h.",
+    howToTitle: "HOW TO PLAY",
+    howToIntro: "Swipe up to scroll. The faster the swipe, the further it goes (inertia). The screen heats up: if it overflows, you jam.",
+    howToShotTitle: "ONE SHOT",
+    howToShotDesc: "Just one swipe. Make it count: maximum inertia, maximum distance.",
+    howToSprintTitle: "15s SPRINT",
+    howToSprintDesc: "15 seconds. Unlimited swipes. Manage the heat so you don't jam.",
+    howToTargetTitle: "TARGET MATCH",
+    howToTargetDesc: "3 swipes to stop exactly on the target cm. Closer = more accuracy.",
+    ageRangeTitle: "AGE RANGE",
+    ageRangeHint: "Punishments will adapt to this group.",
+    ageKids: "KIDS",
+    ageKidsDesc: "6-12 yrs",
+    ageTeens: "TEENS",
+    ageTeensDesc: "13-17 yrs",
+    ageAdults: "ADULTS",
+    ageAdultsDesc: "18+",
+    ageMixed: "FAMILY",
+    ageMixedDesc: "All ages",
   },
   es: {
     heroTitle: "SCROLL CHALLENGE",
     heroSub: "EL DEPORTE DE SCROLL DEFINITIVO",
     loginBtn: "ACCEDER CON GOOGLE",
     rankingsBtn: "RANKINGS",
-    singleFlick: "UN LATIGAZO",
+    singleFlick: "UN DISPARO",
     singleFlickDesc: "1 swipe brutal.\nInercia Máxima.",
     bestOdometer: "RÉCORD:",
     sprint15: "SPRINT 15s",
@@ -122,9 +150,9 @@ const TRANSLATIONS = {
     worldRankings: "RANKING GLOBAL",
     authRequired: "REQUIERE SESIÓN",
     closeBtn: "CERRAR",
-    dive: "LIBRE",
-    time: "RELOJ",
-    target: "META",
+    dive: "DISPARO",
+    time: "SPRINT",
+    target: "OBJETIVO",
     global: "GLOBAL",
     fetchingCloud: "OBTENIENDO DATOS...",
     noDataFound: "NO HAY DATOS PARA ESTA REGIÓN/MODO.",
@@ -180,10 +208,38 @@ const TRANSLATIONS = {
     retryLevel: "REINTENTAR",
     arcadeCompleted: "¡ARCADE COMPLETADO!",
     partyMode: "MODO FIESTA", players: "JUGADORES", passDevice: "PÁSALE EL MÓVIL A", player: "JUGADOR", ready: "LISTO", results: "RESULTADOS", accuracy: "PRECISIÓN", winner: "¡GANA!", tie: "¡EMPATE!", startParty: "EMPEZAR FIESTA", targetDepthIs: "EL OBJETIVO ES",
+    dailyTitle: "RETO DEL DÍA",
+    dailyDay: "DÍA",
+    dailyStreak: "RACHA",
+    dailyDone: "JUGADO",
+    dailyAgain: "REINTENTAR",
+    dailyPlay: "JUGAR DAILY",
+    dailyShareBtn: "COMPARTIR",
+    dailyCopied: "Copiado al portapapeles",
+    dailyDesc: "Mismo reto para todos. Nuevo cada 24h.",
+    howToTitle: "CÓMO JUGAR",
+    howToIntro: "Desliza hacia arriba para hacer scroll. Cuanto más rápido el gesto, más lejos llega (inercia). La pantalla se calienta: si se desborda, se bloquea.",
+    howToShotTitle: "UN DISPARO",
+    howToShotDesc: "Un solo swipe. Hazlo contar: inercia máxima, distancia máxima.",
+    howToSprintTitle: "SPRINT 15s",
+    howToSprintDesc: "15 segundos. Swipes ilimitados. Controla el calor para no bloquearte.",
+    howToTargetTitle: "PARTIDA DE OBJETIVO",
+    howToTargetDesc: "3 swipes para frenar justo en los cm objetivo. Cuanto más cerca, más precisión.",
+    ageRangeTitle: "RANGO DE EDAD",
+    ageRangeHint: "Los castigos se adaptarán al grupo.",
+    ageKids: "NIÑOS",
+    ageKidsDesc: "6-12 años",
+    ageTeens: "ADOLES.",
+    ageTeensDesc: "13-17 años",
+    ageAdults: "ADULTOS",
+    ageAdultsDesc: "18+",
+    ageMixed: "FAMILIA",
+    ageMixedDesc: "Todas las edades",
   }
 };
 
 type Language = 'en' | 'es';
+type AgeRange = 'kids' | 'teens' | 'adults' | 'mixed';
 type Mode = 'menu' | 'dive' | 'time' | 'target' | 'gameover' | 'multi_transition' | 'multi_results';
 
 interface GameState {
@@ -216,7 +272,155 @@ interface GameState {
     currentPlayer: number;
     playerNames: string[];
     scores: { player: number, name: string, depth: number, acc: number }[];
+    ageRange: AgeRange;
   };
+  isDaily: boolean;
+  dailyConfig: DailyConfig | null;
+}
+
+const MAX_PLAYERS = 20;
+
+// Daily Challenge: deterministic from local date. Same params for everyone, no server needed.
+const DAILY_EPOCH = '2026-05-11'; // Day #1
+
+function todayKey(): string {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dd}`;
+}
+
+function daysBetween(a: string, b: string): number {
+    const da = new Date(a + 'T00:00:00').getTime();
+    const db = new Date(b + 'T00:00:00').getTime();
+    return Math.round((db - da) / 86400000);
+}
+
+function dailyDayNumber(): number {
+    return daysBetween(DAILY_EPOCH, todayKey()) + 1;
+}
+
+function mulberry32(seed: number): () => number {
+    return function () {
+        seed |= 0;
+        seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+interface DailyConfig {
+    date: string;
+    dayNumber: number;
+    mode: 'dive' | 'time' | 'target';
+    targetDepth: number;
+    burnoutEnabled: boolean;
+}
+
+const DAILY_MAX_ATTEMPTS = 3;
+
+function getDailyConfig(): DailyConfig {
+    const key = todayKey();
+    const seed = key.split('-').reduce((a, p) => a * 100 + parseInt(p, 10), 0);
+    const r = mulberry32(seed);
+    r(); // burn one for variety vs previous version
+    const targetDepth = Math.floor(r() * 80) + 20;
+    const burnoutEnabled = r() > 0.5;
+    return { date: key, dayNumber: dailyDayNumber(), mode: 'target', targetDepth, burnoutEnabled };
+}
+
+interface DailyResult {
+    date: string;
+    mode: 'dive' | 'time' | 'target';
+    score: number; // best accuracy % across attempts
+    targetDepth?: number;
+    attempts: number;
+    bonusGranted?: boolean;
+}
+
+function loadDailyHistory(): Record<string, DailyResult> {
+    try {
+        const raw = localStorage.getItem('sc_daily_history');
+        const parsed = raw ? JSON.parse(raw) : {};
+        return typeof parsed === 'object' && parsed !== null ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+const PLAYSTORE_URL = 'https://play.google.com/store/apps/details?id=com.scrollchallenge.game&pcampaignid=web_share';
+const TARGET_HIT_THRESHOLD = 95; // % mínimo para considerar acierto en modo target/golf
+
+async function shareText(title: string, text: string, fallbackAlert: string): Promise<boolean> {
+    try {
+        const canNative = await Share.canShare().then(r => r.value).catch(() => false);
+        if (canNative) {
+            await Share.share({ title, text, dialogTitle: title });
+            return true;
+        }
+    } catch (e) {
+        if (e && typeof e === 'object' && 'message' in e && /cancel/i.test(String((e as any).message))) {
+            return false;
+        }
+    }
+    try {
+        if (typeof navigator !== 'undefined' && (navigator as any).share) {
+            await (navigator as any).share({ title, text });
+            return true;
+        }
+        await navigator.clipboard.writeText(text);
+        alert(fallbackAlert);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+async function shareDailyResult(cfg: DailyConfig, result: DailyResult, lang: Language): Promise<boolean> {
+    const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
+    const pct = result.score;
+    const filled = Math.round(pct / 10);
+    let fillEmoji = '🟥';
+    if (pct >= 100) fillEmoji = '🟩';
+    else if (pct >= 70) fillEmoji = '🟨';
+    else if (pct >= 40) fillEmoji = '🟧';
+    const bar = fillEmoji.repeat(filled) + '⬜'.repeat(Math.max(0, 10 - filled));
+    const scoreLabel = `${pct.toFixed(0)}%`;
+    const text = `⛳ Scroll Challenge · Daily #${cfg.dayNumber}\n${t('targetHit')} GOLF · ${cfg.targetDepth}cm\n${bar} ${scoreLabel}\n\n${PLAYSTORE_URL}`;
+    return shareText(t('heroTitle'), text, t('dailyCopied'));
+}
+
+function grantDailyBonus(date: string): void {
+    try {
+        const history = loadDailyHistory();
+        const existing = history[date];
+        if (existing && !existing.bonusGranted) {
+            history[date] = { ...existing, bonusGranted: true };
+            localStorage.setItem('sc_daily_history', JSON.stringify(history));
+        }
+    } catch (e) { /* ignore */ }
+}
+
+function computeDailyStreak(history: Record<string, DailyResult>): number {
+    let streak = 0;
+    const d = new Date();
+    for (let i = 0; i < 365; i++) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const key = `${y}-${m}-${dd}`;
+        if (history[key]) {
+            streak++;
+            d.setDate(d.getDate() - 1);
+        } else {
+            // Today not played yet is OK — streak counts back from yesterday
+            if (i === 0) { d.setDate(d.getDate() - 1); continue; }
+            break;
+        }
+    }
+    return streak;
 }
 
 const MILESTONES = [
@@ -273,6 +477,7 @@ export default function App() {
   const [flashMilestone, setFlashMilestone] = useState<{name: string, depth: number, desc: string, icon?: any} | null>(null);
   const [localNickname, setLocalNickname] = useState(() => localStorage.getItem('sc_nickname') || 'Unknown Pilot');
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showHowTo, setShowHowTo] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [opponent, setOpponent] = useState<{nickname: string, depth: number} | null>(null);
   const [showSplash, setShowSplash] = useState(true);
@@ -313,8 +518,11 @@ export default function App() {
       numPlayers: 1,
       currentPlayer: 1,
       playerNames: [],
-      scores: []
-    }
+      scores: [],
+      ageRange: 'adults' as AgeRange,
+    },
+    isDaily: false,
+    dailyConfig: null,
   });
 
   useEffect(() => {
@@ -458,6 +666,26 @@ export default function App() {
         s.mode = 'gameover';
         setUiModeRef.current('gameover');
 
+        if (s.isDaily && s.dailyConfig) {
+            try {
+                const history = loadDailyHistory();
+                const key = s.dailyConfig.date;
+                const existing = history[key];
+                const prevAttempts = existing?.attempts || 0;
+                const newAttempts = prevAttempts + 1;
+                const bestScore = existing ? Math.max(existing.score, newScoreValue) : newScoreValue;
+                history[key] = {
+                    date: key,
+                    mode: s.dailyConfig.mode,
+                    score: bestScore,
+                    targetDepth: s.dailyConfig.mode === 'target' ? s.targetDepth : undefined,
+                    attempts: newAttempts,
+                    bonusGranted: existing?.bonusGranted || false,
+                };
+                localStorage.setItem('sc_daily_history', JSON.stringify(history));
+            } catch (e) { /* ignore */ }
+        }
+
         if (isNewLocalBest || (played === 'target' && newScoreValue >= 90)) {
             audio.playSuccess();
         } else {
@@ -579,6 +807,70 @@ export default function App() {
                         ctx.fill();
                     }
                     
+                    // Ghost balls of previous players in multiplayer golf
+                    if (state.multiplayer.active && state.multiplayer.scores.length > 0) {
+                        const ghostColors = ['#fbbf24', '#f87171', '#a78bfa', '#34d399', '#60a5fa', '#fb7185', '#f97316', '#fde047', '#22d3ee', '#c084fc', '#ec4899', '#10b981', '#eab308', '#ef4444', '#8b5cf6', '#06b6d4', '#84cc16', '#f472b6', '#0ea5e9', '#a3e635'];
+                        for (let i = 0; i < state.multiplayer.scores.length; i++) {
+                            const prev = state.multiplayer.scores[i];
+                            const rawY = ballY + (prev.depth - state.depth) * pixelsPerUnit;
+                            const color = ghostColors[i % ghostColors.length];
+                            const label = (prev.name || `P${prev.player}`).substring(0, 12);
+                            const offsetDepth = prev.depth - state.depth;
+                            const onScreen = rawY > -30 && rawY < ch + 30;
+                            if (onScreen) {
+                                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                                ctx.beginPath();
+                                ctx.arc(cw / 2 + 5, rawY + 5, 10, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.globalAlpha = 0.6;
+                                ctx.fillStyle = color;
+                                ctx.beginPath();
+                                ctx.arc(cw / 2, rawY, 10, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.strokeStyle = color;
+                                ctx.lineWidth = 2;
+                                ctx.beginPath();
+                                ctx.arc(cw / 2, rawY, 12, 0, Math.PI * 2);
+                                ctx.stroke();
+                                ctx.globalAlpha = 1;
+                                ctx.fillStyle = color;
+                                ctx.font = 'bold 12px monospace';
+                                ctx.textAlign = 'left';
+                                ctx.textBaseline = 'middle';
+                                ctx.fillText(label, cw / 2 + 22, rawY);
+                            } else {
+                                // Off-screen: pin to edge with arrow + depth gap
+                                const isAhead = rawY > ch + 30;
+                                const stackOffset = i * 28;
+                                const edgeY = isAhead ? ch - 30 - stackOffset : 30 + stackOffset;
+                                ctx.globalAlpha = 0.9;
+                                ctx.fillStyle = color;
+                                ctx.beginPath();
+                                ctx.arc(cw / 2, edgeY, 8, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.globalAlpha = 1;
+                                // arrow
+                                ctx.strokeStyle = color;
+                                ctx.lineWidth = 2;
+                                ctx.beginPath();
+                                const arrowDir = isAhead ? 1 : -1;
+                                ctx.moveTo(cw / 2 - 5, edgeY + arrowDir * 14);
+                                ctx.lineTo(cw / 2, edgeY + arrowDir * 22);
+                                ctx.lineTo(cw / 2 + 5, edgeY + arrowDir * 14);
+                                ctx.stroke();
+                                // label
+                                ctx.fillStyle = color;
+                                ctx.font = 'bold 12px monospace';
+                                ctx.textAlign = 'left';
+                                ctx.textBaseline = 'middle';
+                                const gapText = `${label} ${offsetDepth > 0 ? '+' : ''}${offsetDepth.toFixed(1)}cm`;
+                                ctx.fillText(gapText, cw / 2 + 18, edgeY);
+                            }
+                        }
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'middle';
+                    }
+
                     // draw ball
                     ctx.fillStyle = 'white';
                     ctx.beginPath();
@@ -797,10 +1089,10 @@ export default function App() {
                     timeRef.current.innerHTML = state.timeLeft.toFixed(1) + '<span style="font-size: 0.5em; opacity: 0.6; margin-left: 2px;">s</span>';
                 } else if (isTarget) {
                     timerLabelRef.current.innerText = tr.hudAttempts;
-                    timeRef.current.innerHTML = `${state.swipesLeft} <span style="font-size: 0.4em; opacity: 0.6;">${tr.flicksShort}</span><div style="font-size: 14px; color: var(--accent-cyan); letter-spacing: 2px; margin-top: 4px; font-weight: 500;">${tr.targetLabel} ${state.targetDepth.toFixed(1)}cm</div>`;
+                    timeRef.current.innerHTML = `${state.swipesLeft}<div style="font-size: 14px; color: var(--accent-cyan); letter-spacing: 2px; margin-top: 4px; font-weight: 500;">${tr.targetLabel} ${state.targetDepth.toFixed(1)}cm</div>`;
                 } else {
                     timerLabelRef.current.innerText = tr.hudRemaining;
-                    timeRef.current.innerHTML = `${state.swipesLeft} <span style="font-size: 0.4em; opacity: 0.6;">${state.swipesLeft > 0 ? tr.goShort : tr.flicksShort}</span>`;
+                    timeRef.current.innerHTML = `${state.swipesLeft}`;
                 }
             }
             
@@ -873,10 +1165,39 @@ export default function App() {
     return () => cancelAnimationFrame(animId);
   }, []);
 
-  const startGame = (targetMode: 'dive' | 'time' | 'target', multiPlayers: number = 1, playerNames: string[] = [], useGolfTheme: boolean = false) => {
+  const [dailyVersion, setDailyVersion] = useState(0);
+
+  const startDaily = () => {
+    const cfg = getDailyConfig();
+    const history = loadDailyHistory();
+    const result = history[cfg.date];
+    const used = result?.attempts || 0;
+    const max = DAILY_MAX_ATTEMPTS + (result?.bonusGranted ? 1 : 0);
+    if (used >= max) return;
+    startGame(cfg.mode, 1, [], true, cfg.targetDepth, cfg);
+  };
+
+  const handleDailyShare = async () => {
+    const cfg = getDailyConfig();
+    const history = loadDailyHistory();
+    const result = history[cfg.date];
+    if (!result) return;
+    const ok = await shareDailyResult(cfg, result, lang);
+    if (ok) {
+        grantDailyBonus(cfg.date);
+        setDailyVersion(v => v + 1);
+    }
+  };
+
+  const startGame = (targetMode: 'dive' | 'time' | 'target', multiPlayers: number = 1, playerNames: string[] = [], useGolfTheme: boolean = false, forcedTargetDepth?: number, daily?: DailyConfig | null, ageRange: AgeRange = 'adults') => {
     audio.init();
     audio.playClick();
     const state = gameState.current;
+    state.isDaily = !!daily;
+    state.dailyConfig = daily || null;
+    if (daily) {
+      state.burnoutEnabled = daily.burnoutEnabled;
+    }
     state.mode = targetMode;
     state.playedMode = targetMode;
     state.targetGolfMode = useGolfTheme;
@@ -889,15 +1210,17 @@ export default function App() {
     state.hasStarted = false;
 
     if (multiPlayers > 1) {
-        state.multiplayer = { active: true, numPlayers: multiPlayers, currentPlayer: 1, playerNames: playerNames, scores: [] };
+        state.multiplayer = { active: true, numPlayers: multiPlayers, currentPlayer: 1, playerNames: playerNames, scores: [], ageRange };
     } else {
-        state.multiplayer = { active: false, numPlayers: 1, currentPlayer: 1, playerNames: [], scores: [] };
+        state.multiplayer = { active: false, numPlayers: 1, currentPlayer: 1, playerNames: [], scores: [], ageRange };
     }
 
     state.swipesLeft = targetMode === 'target' ? 3 : 1;
     state.timeLeft = targetMode === 'time' ? 15 : 60;
-    state.targetDepth = Math.floor(Math.random() * 80) + 20; // max 100, min 20
-    
+    state.targetDepth = typeof forcedTargetDepth === 'number'
+        ? forcedTargetDepth
+        : Math.floor(Math.random() * 80) + 20;
+
     setUiMode(targetMode);
   };
 
@@ -982,14 +1305,14 @@ export default function App() {
                    initial={{ opacity: 1 }}
                    exit={{ opacity: 0 }}
                    transition={{ duration: 0.8 }}
-                   className="absolute inset-0 z-[100] flex flex-col items-center justify-center bg-[#082f49]"
+                   className="absolute inset-0 z-[100] flex flex-col items-center justify-center bg-black"
               >
-                   <motion.div 
-                       animate={{ scale: [1, 1.05, 1], filter: ['brightness(1)', 'brightness(1.5)', 'brightness(1)'] }} 
+                   <motion.div
+                       animate={{ scale: [1, 1.05, 1], filter: ['brightness(1)', 'brightness(1.3)', 'brightness(1)'] }}
                        transition={{ repeat: Infinity, duration: 1.5 }}
-                       className="w-32 h-32 mb-8 relative"
+                       className="w-72 h-72 mb-6 relative"
                    >
-                       <img src="/icon.svg" alt="Icon" className="w-full h-full drop-shadow-[0_0_20px_rgba(34,211,238,0.5)] rounded-3xl" />
+                       <img src="/logo.png" alt="Scroll Challenge" className="w-full h-full object-contain drop-shadow-[0_0_30px_rgba(34,211,238,0.4)]" />
                    </motion.div>
                    <div className="text-cyan-400 font-mono text-sm tracking-[0.3em] animate-pulse">SYSTEM BOOTING...</div>
               </motion.div>
@@ -1019,16 +1342,19 @@ export default function App() {
               >
                   <div className="hud-top">
                       <div>
-                          <div className="mode-tag">
-                            MODE: {uiMode === 'time' ? t('sprint15') : uiMode === 'target' ? t('targetModeTitle') : t('singleFlick')}
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/40 text-cyan-300 font-mono text-[10px] tracking-[0.2em] uppercase">
+                            {uiMode === 'time' ? <Timer className="w-3 h-3" /> : uiMode === 'target' ? <TargetIcon className="w-3 h-3" /> : <Zap className="w-3 h-3" />}
+                            {uiMode === 'time' ? t('sprint15') : uiMode === 'target' ? t('targetModeTitle') : t('singleFlick')}
                           </div>
                           {gameState.current.multiplayer.active && (
                             <div className="text-yellow-400 font-black italic mt-2 text-sm drop-shadow-[0_0_5px_rgba(234,179,8,0.8)] uppercase tracking-widest truncate max-w-[150px] inline-block -mb-1">
                                {gameState.current.multiplayer.playerNames[gameState.current.multiplayer.currentPlayer - 1] || `${t('player')} ${gameState.current.multiplayer.currentPlayer}`}
                             </div>
                           )}
-                          <div style={{ marginTop: '12px', fontSize: '11px', opacity: 0.8, fontFamily: 'var(--font-mono)' }}>
-                              {`${t('bestOdometer')} ${uiMode === 'time' ? `${gameState.current.highScoreTime.toFixed(1)}cm` : uiMode === 'target' ? `${gameState.current.highScoreTarget.toFixed(1)}%` : `${gameState.current.highScoreDive.toFixed(1)}cm`}`}
+                          <div className="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-white/70">
+                              <Trophy className="w-3 h-3 text-yellow-400/80" />
+                              <span className="text-white/50 tracking-widest uppercase">{t('bestOdometer')}</span>
+                              <span className="text-white font-bold">{uiMode === 'time' ? `${gameState.current.highScoreTime.toFixed(1)}cm` : uiMode === 'target' ? `${gameState.current.highScoreTarget.toFixed(1)}%` : `${gameState.current.highScoreDive.toFixed(1)}cm`}</span>
                           </div>
                       </div>
                       <div className="timer-box">
@@ -1053,6 +1379,7 @@ export default function App() {
                             <span className="text-white font-mono text-xl">{opponent.depth.toFixed(1)}cm</span>
                          </div>
                        )}
+
                   </div>
 
                   <div className="hud-bottom">
@@ -1087,19 +1414,26 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence>
-          {uiMode === 'menu' && !showLeaderboard && !showProfile && (
-              <MenuOverlay 
-                  onStart={startGame} 
-                  hsDive={gameState.current.highScoreDive} 
+          {uiMode === 'menu' && !showLeaderboard && !showProfile && !showHowTo && (
+              <MenuOverlay
+                  key={`menu-${dailyVersion}`}
+                  onStart={startGame}
+                  onDaily={startDaily}
+                  onDailyShare={handleDailyShare}
+                  hsDive={gameState.current.highScoreDive}
                   hsTime={gameState.current.highScoreTime}
                   hsTarget={gameState.current.highScoreTarget}
                   onLeaderboard={() => setShowLeaderboard(true)}
+                  onHowTo={() => setShowHowTo(true)}
                   lang={lang}
                   setLang={setLang}
               />
           )}
           {uiMode === 'menu' && showLeaderboard && (
               <LeaderboardOverlay onClose={() => setShowLeaderboard(false)} lang={lang} />
+          )}
+          {uiMode === 'menu' && showHowTo && (
+              <HowToPlayOverlay onClose={() => setShowHowTo(false)} lang={lang} />
           )}
           {uiMode === 'menu' && showProfile && (
               <ProfileOverlay
@@ -1128,7 +1462,7 @@ export default function App() {
               />
           )}
           {uiMode === 'gameover' && (
-              <GameOverOverlay mode={gameState.current.playedMode as any} depth={gameState.current.depth} targetDepth={gameState.current.targetDepth} onRestart={() => setUiMode('menu')} lang={lang} isNewRecord={gameState.current.isNewRecord} golfMode={gameState.current.targetGolfMode} />
+              <GameOverOverlay mode={gameState.current.playedMode as any} depth={gameState.current.depth} targetDepth={gameState.current.targetDepth} onRestart={() => setUiMode('menu')} lang={lang} isNewRecord={gameState.current.isNewRecord} golfMode={gameState.current.targetGolfMode} dailyConfig={gameState.current.isDaily ? gameState.current.dailyConfig : null} />
           )}
       </AnimatePresence>
 
@@ -1164,15 +1498,39 @@ export default function App() {
   );
 }
 
-function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, setLang }: { 
-    onStart: (m: 'dive'|'time'|'target', multiPlayers?: number, playerNames?: string[], useGolfTheme?: boolean)=>void, 
-    hsDive: number, hsTime: number, hsTarget: number,
-    onLeaderboard: ()=>void,
-    lang: Language, setLang: (l: Language)=>void
-}) {
+interface MenuOverlayProps {
+    onStart: (m: 'dive'|'time'|'target', multiPlayers?: number, playerNames?: string[], useGolfTheme?: boolean, forcedTargetDepth?: number, daily?: DailyConfig | null, ageRange?: AgeRange)=>void;
+    onDaily: ()=>void;
+    onDailyShare: ()=>void;
+    hsDive: number; hsTime: number; hsTarget: number;
+    onLeaderboard: ()=>void;
+    onHowTo: ()=>void;
+    lang: Language;
+    setLang: React.Dispatch<React.SetStateAction<Language>>;
+}
+const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShare, hsDive, hsTime, hsTarget, onLeaderboard, onHowTo, lang, setLang }) => {
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
   const [showPartyConfig, setShowPartyConfig] = useState<'dive'|'time'|'target'|null>(null);
+  const dailyCfg = getDailyConfig();
+  const dailyHistory = loadDailyHistory();
+  const dailyResult = dailyHistory[dailyCfg.date];
+  const dailyAttemptsUsed = dailyResult?.attempts || 0;
+  const dailyBonusGranted = !!dailyResult?.bonusGranted;
+  const dailyMaxAttempts = DAILY_MAX_ATTEMPTS + (dailyBonusGranted ? 1 : 0);
+  const dailyAttemptsLeft = Math.max(0, dailyMaxAttempts - dailyAttemptsUsed);
+  const dailyExhausted = dailyAttemptsLeft === 0;
+  const canEarnBonus = !dailyBonusGranted && dailyAttemptsUsed > 0;
+  const dailyStreak = computeDailyStreak(dailyHistory);
   const [targetGolfMode, setTargetGolfMode] = useState(false);
+  const [ageRange, setAgeRange] = useState<AgeRange>(() => {
+    const saved = localStorage.getItem('sc_party_age');
+    if (saved === 'kids' || saved === 'teens' || saved === 'adults' || saved === 'mixed') return saved;
+    return 'adults';
+  });
+  const updateAgeRange = (a: AgeRange) => {
+    setAgeRange(a);
+    localStorage.setItem('sc_party_age', a);
+  };
   const [numPlayers, setNumPlayers] = useState(() => {
     const saved = localStorage.getItem('sc_num_players');
     return saved ? parseInt(saved, 10) || 2 : 2;
@@ -1182,10 +1540,15 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
     if (saved) {
         try {
             const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length >= 8) return parsed;
+            if (Array.isArray(parsed) && parsed.length >= MAX_PLAYERS) return parsed;
+            if (Array.isArray(parsed)) {
+                const padded = Array(MAX_PLAYERS).fill('');
+                for (let i = 0; i < parsed.length && i < MAX_PLAYERS; i++) padded[i] = parsed[i];
+                return padded;
+            }
         } catch(e) {}
     }
-    return Array(8).fill('');
+    return Array(MAX_PLAYERS).fill('');
   });
   const handleNameChange = (idx: number, name: string) => {
       const newNames = [...playerNames];
@@ -1233,7 +1596,7 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
                     <div className="flex items-center gap-6 my-8">
                         <button onClick={()=>updateNumPlayers(Math.max(1, numPlayers-1))} className="w-12 h-12 rounded-full border border-yellow-500/50 text-white text-2xl flex items-center justify-center hover:bg-yellow-500/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]">-</button>
                         <div className="text-5xl font-black italic text-white w-20 text-center drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">{numPlayers}</div>
-                        <button onClick={()=>updateNumPlayers(Math.min(8, numPlayers+1))} className="w-12 h-12 rounded-full border border-yellow-500/50 text-white text-2xl flex items-center justify-center hover:bg-yellow-500/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]">+</button>
+                        <button onClick={()=>updateNumPlayers(Math.min(MAX_PLAYERS, numPlayers+1))} className="w-12 h-12 rounded-full border border-yellow-500/50 text-white text-2xl flex items-center justify-center hover:bg-yellow-500/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]">+</button>
                     </div>
                     <div className="text-white font-mono tracking-widest text-sm mb-4 uppercase opacity-80">
                         {numPlayers} {numPlayers === 1 ? t('player') : t('players')}
@@ -1275,11 +1638,35 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
                         </div>
                     )}
 
-                    <button onClick={() => { 
+                    {numPlayers > 1 && (
+                        <div className="w-full mb-6">
+                            <div className="text-white/60 text-[10px] font-mono tracking-widest uppercase mb-2 text-center">{t('ageRangeTitle')}</div>
+                            <div className="grid grid-cols-4 gap-2">
+                                {(['kids','teens','adults','mixed'] as AgeRange[]).map(a => {
+                                    const label = a === 'kids' ? t('ageKids') : a === 'teens' ? t('ageTeens') : a === 'adults' ? t('ageAdults') : t('ageMixed');
+                                    const desc = a === 'kids' ? t('ageKidsDesc') : a === 'teens' ? t('ageTeensDesc') : a === 'adults' ? t('ageAdultsDesc') : t('ageMixedDesc');
+                                    const active = ageRange === a;
+                                    return (
+                                        <button
+                                            key={a}
+                                            onClick={() => updateAgeRange(a)}
+                                            className={`flex flex-col items-center justify-center py-2 px-1 rounded-lg border transition-all ${active ? 'bg-yellow-500/20 border-yellow-500/60 shadow-[0_0_10px_rgba(234,179,8,0.3)]' : 'bg-white/5 border-white/10 hover:border-white/30'}`}
+                                        >
+                                            <span className={`text-[10px] font-black italic tracking-wider uppercase ${active ? 'text-yellow-200' : 'text-white/80'}`}>{label}</span>
+                                            <span className={`text-[8px] font-mono mt-0.5 ${active ? 'text-yellow-100/70' : 'text-white/40'}`}>{desc}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className="text-white/30 text-[9px] font-mono text-center mt-2 uppercase tracking-wider">{t('ageRangeHint')}</div>
+                        </div>
+                    )}
+
+                    <button onClick={() => {
                                const modeToStart = showPartyConfig;
-                               setShowPartyConfig(null); 
-                               onStart(modeToStart, numPlayers, playerNames, targetGolfMode); 
-                        }} 
+                               setShowPartyConfig(null);
+                               onStart(modeToStart, numPlayers, playerNames, targetGolfMode, undefined, null, ageRange);
+                        }}
                         className={`w-full py-4 text-black font-black italic tracking-widest text-xl rounded transition-colors mb-4 uppercase ${showPartyConfig === 'time' ? 'bg-red-500 hover:bg-red-400 shadow-[0_0_20px_rgba(239,68,68,0.4)]' : showPartyConfig === 'dive' ? 'bg-cyan-500 hover:bg-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.4)]' : 'bg-yellow-500 hover:bg-yellow-400 shadow-[0_0_20px_rgba(234,179,8,0.4)]'}`}>
                         {numPlayers === 1 ? (showPartyConfig === 'time' ? t('sprint15') : showPartyConfig === 'dive' ? t('singleFlick') : t('targetModeTitle')) : t('startParty')}
                     </button>
@@ -1312,6 +1699,13 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
                      <button onClick={onLeaderboard} className="px-3 py-1.5 text-[10px] sm:text-xs font-mono border border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 rounded transition-colors">
                          {t('rankingsBtn')}
                      </button>
+                     <button
+                        onClick={onHowTo}
+                        aria-label={t('howToTitle')}
+                        className="w-7 h-7 flex items-center justify-center text-[11px] font-mono border border-white/15 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white rounded-full transition-colors"
+                     >
+                        ?
+                     </button>
                  </div>
              </div>
 
@@ -1321,6 +1715,49 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
              </div>
 
              <div className="w-full max-w-5xl px-4 flex flex-col gap-3">
+                 <div className={`relative w-full mb-3 p-3 sm:p-4 bg-gradient-to-br from-fuchsia-900/40 via-black/60 to-purple-900/30 border rounded-2xl overflow-hidden ${dailyExhausted ? 'border-white/10' : 'border-fuchsia-500/30'}`}>
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={onDaily}
+                            disabled={dailyExhausted}
+                            className={`flex items-center gap-3 flex-1 min-w-0 text-left transition-all ${dailyExhausted ? 'opacity-60 cursor-not-allowed' : 'hover:translate-y-[-1px]'}`}
+                        >
+                            <div className="p-2 rounded-lg bg-fuchsia-500/15 border border-fuchsia-400/30 shrink-0">
+                                <TargetIcon className="w-5 h-5 text-fuchsia-300" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-baseline gap-2 min-w-0">
+                                    <h2 className="text-base sm:text-lg font-black italic tracking-tighter uppercase leading-none text-fuchsia-200 truncate">{t('dailyTitle')}</h2>
+                                    <span className="text-[10px] font-mono text-fuchsia-300/80 shrink-0">#{dailyCfg.dayNumber}</span>
+                                </div>
+                                <div className="mt-1.5 flex items-center gap-2 text-[11px] font-mono text-fuchsia-200/80">
+                                    <span>⛳ {dailyCfg.targetDepth}cm</span>
+                                    <span className="text-white/20">·</span>
+                                    <span className={dailyExhausted ? 'text-red-300' : 'text-cyan-300'}>
+                                        {dailyExhausted ? `0/${dailyMaxAttempts}` : `${dailyAttemptsLeft}/${dailyMaxAttempts}`}
+                                    </span>
+                                    {dailyStreak > 0 && (
+                                        <>
+                                            <span className="text-white/20">·</span>
+                                            <span className="text-orange-300">🔥{dailyStreak}</span>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        </button>
+                        {dailyResult && (
+                            <button
+                                onClick={onDailyShare}
+                                className={`shrink-0 w-11 h-11 flex flex-col items-center justify-center rounded-lg border font-mono text-[9px] tracking-widest transition-colors ${!dailyBonusGranted ? 'bg-yellow-500/20 border-yellow-400/50 text-yellow-200 hover:bg-yellow-500/30 animate-pulse' : 'bg-white/5 border-white/15 text-white/60 hover:bg-white/10'}`}
+                                aria-label="Share daily result"
+                            >
+                                <span className="text-base leading-none">📤</span>
+                                {!dailyBonusGranted && <span className="mt-0.5 leading-none">+1</span>}
+                            </button>
+                        )}
+                    </div>
+                 </div>
+
                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 w-full">
                       {/* Mode: SINGLE FLICK */}
                    <button 
@@ -1380,36 +1817,47 @@ function MenuOverlay({ onStart, hsDive, hsTime, hsTarget, onLeaderboard, lang, s
         </div>
     </motion.div>
   );
-}
+};
 
-function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecord, golfMode }: { mode: Mode, depth: number, targetDepth: number, onRestart: ()=>void, lang: Language, isNewRecord: boolean, golfMode?: boolean }) {
+function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecord, golfMode, dailyConfig }: { mode: Mode, depth: number, targetDepth: number, onRestart: ()=>void, lang: Language, isNewRecord: boolean, golfMode?: boolean, dailyConfig?: DailyConfig | null }) {
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
 
   const handleShare = async () => {
       let text = '';
-      const scoreVal = mode === 'target' 
+      const scoreVal = mode === 'target'
           ? (depth > targetDepth ? 0 : parseFloat(((depth / targetDepth) * 100).toFixed(1)))
           : parseFloat(depth.toFixed(1));
 
-      if (mode === 'target') {
+      if (dailyConfig) {
+          const pct = mode === 'target' ? scoreVal : Math.min(100, scoreVal);
+          const filled = Math.round(pct / 10);
+          let fillEmoji = '🟥';
+          if (pct >= 100) fillEmoji = '🟩';
+          else if (pct >= 70) fillEmoji = '🟨';
+          else if (pct >= 40) fillEmoji = '🟧';
+          const bar = fillEmoji.repeat(filled) + '⬜'.repeat(Math.max(0, 10 - filled));
+          const scoreLabel = mode === 'target' ? `${scoreVal}%` : `${scoreVal.toFixed(1)}cm`;
+          text = `⛳ Scroll Challenge · Daily #${dailyConfig.dayNumber}\n${t('targetHit')} GOLF · ${dailyConfig.targetDepth}cm\n${bar} ${scoreLabel}\n\n${PLAYSTORE_URL}`;
+      } else if (mode === 'target') {
           text = t('shareTargetText').replace('{perc}', String(scoreVal));
+          text += `\n\n${PLAYSTORE_URL}`;
       } else {
           text = t('shareDiveText').replace('{depth}', scoreVal.toFixed(1));
+          text += `\n\n${PLAYSTORE_URL}`;
       }
-      text += `\n\nPlay here: https://scroll-challenge.vercel.app`;
-      
-      try {
-          if (navigator.share) {
-              await navigator.share({
-                  title: t('heroTitle'),
-                  text: text,
-              });
-          } else {
-              await navigator.clipboard.writeText(text);
-              alert(t('shareAlert'));
-          }
-      } catch (e) {
-          console.error(e);
+
+      const shareSucceeded = await shareText(t('heroTitle'), text, t('shareAlert'));
+
+      if (shareSucceeded && dailyConfig) {
+          try {
+              const history = loadDailyHistory();
+              const key = dailyConfig.date;
+              const existing = history[key];
+              if (existing && !existing.bonusGranted) {
+                  history[key] = { ...existing, bonusGranted: true };
+                  localStorage.setItem('sc_daily_history', JSON.stringify(history));
+              }
+          } catch (e) { /* ignore */ }
       }
   };
 
@@ -1514,6 +1962,45 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
   );
 }
 
+function HowToPlayOverlay({ onClose, lang }: { onClose: ()=>void, lang: Language }) {
+    const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
+    const cards: { title: string; desc: string; color: string }[] = [
+        { title: t('howToShotTitle'), desc: t('howToShotDesc'), color: 'cyan' },
+        { title: t('howToSprintTitle'), desc: t('howToSprintDesc'), color: 'red' },
+        { title: t('howToTargetTitle'), desc: t('howToTargetDesc'), color: 'yellow' },
+    ];
+    const ring: Record<string, string> = {
+        cyan: 'border-cyan-500/40 text-cyan-300',
+        red: 'border-red-500/40 text-red-300',
+        yellow: 'border-yellow-500/40 text-yellow-300',
+    };
+    return (
+        <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+        >
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto no-scrollbar bg-black/60 border border-white/15 rounded-2xl p-5">
+                <h2 className="text-2xl font-black italic tracking-tighter text-white mb-1">{t('howToTitle')}</h2>
+                <p className="text-white/70 text-sm font-mono leading-relaxed mb-5">{t('howToIntro')}</p>
+                <div className="flex flex-col gap-3 mb-5">
+                    {cards.map(c => (
+                        <div key={c.title} className={`border rounded-xl p-3 bg-white/5 ${ring[c.color]}`}>
+                            <div className="text-xs font-black italic tracking-widest uppercase mb-1">{c.title}</div>
+                            <div className="text-white/80 text-[13px] leading-snug">{c.desc}</div>
+                        </div>
+                    ))}
+                </div>
+                <button
+                    onClick={onClose}
+                    className="w-full py-2.5 text-xs font-mono tracking-widest border border-white/20 bg-white/5 hover:bg-white/10 text-white rounded uppercase"
+                >
+                    {t('closeBtn')}
+                </button>
+            </div>
+        </motion.div>
+    );
+}
+
 function LeaderboardOverlay({ onClose, lang }: { onClose: ()=>void, lang: Language }) {
     const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
     const [mode, setMode] = useState<'dive'|'time'|'target'>('dive');
@@ -1541,60 +2028,71 @@ function LeaderboardOverlay({ onClose, lang }: { onClose: ()=>void, lang: Langua
             className="absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-lg"
             onPointerDown={e => e.stopPropagation()} 
         >
-            <div className="max-w-3xl w-full p-8 border border-cyan-500/30 bg-cyan-900/10 rounded-3xl backdrop-blur-xl max-h-[80vh] flex flex-col">
-                <div className="flex justify-between items-center mb-6 border-b border-white/10 pb-4">
-                        <h2 className="text-2xl font-mono text-cyan-400 tracking-[0.2em] flex items-center gap-4">
-                           {lang === 'es' ? 'RANKING LOCAL' : 'LOCAL RANKING'}
-                        </h2>
+            <div className="max-w-3xl w-full mx-3 p-4 sm:p-6 border border-cyan-500/30 bg-cyan-900/10 rounded-3xl backdrop-blur-xl max-h-[85vh] flex flex-col">
+                <div className="flex justify-between items-center mb-4 border-b border-white/10 pb-3">
+                    <h2 className="text-xl sm:text-2xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-tr from-cyan-300 to-white drop-shadow-[0_0_10px_rgba(34,211,238,0.4)] uppercase">
+                        {t('worldRankings')}
+                    </h2>
                     <button onClick={onClose} className="text-white/50 hover:text-white font-mono text-xs tracking-widest">{t('closeBtn')}</button>
                 </div>
 
-                <div className="flex gap-4 mb-6">
-                    <div className="flex bg-black/40 rounded border border-white/10 p-1">
-                        <button onClick={() => setMode('dive')} className={`px-4 py-2 font-mono text-xs ${mode === 'dive' ? 'bg-cyan-500/20 text-cyan-300' : 'text-white/50'}`}>{t('dive')}</button>
-                        <button onClick={() => setMode('time')} className={`px-4 py-2 font-mono text-xs ${mode === 'time' ? 'bg-cyan-500/20 text-cyan-300' : 'text-white/50'}`}>{t('time')}</button>
-                        <button onClick={() => setMode('target')} className={`px-4 py-2 font-mono text-xs ${mode === 'target' ? 'bg-cyan-500/20 text-cyan-300' : 'text-white/50'}`}>{t('target')}</button>
+                <div className="mb-4">
+                    <div className="relative flex bg-black/40 rounded-lg border border-white/10 p-1">
+                        {(['dive','time','target'] as const).map(m => (
+                            <button
+                                key={m}
+                                onClick={() => setMode(m)}
+                                className={`relative flex-1 py-2 font-mono text-xs tracking-widest transition-colors z-10 ${mode === m ? 'text-cyan-200' : 'text-white/50 hover:text-white/80'}`}
+                            >
+                                {mode === m && (
+                                    <motion.div
+                                        layoutId="ranking-tab"
+                                        className="absolute inset-0 bg-cyan-500/20 border border-cyan-400/40 rounded-md -z-10"
+                                        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                                    />
+                                )}
+                                {t(m as any)}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto pr-4 space-y-2">
+                <div className="flex-1 overflow-y-auto pr-1 sm:pr-2 space-y-1.5">
                     {scores.length === 0 ? (
-                        <div className="text-white/30 text-center font-mono py-10">{t('noDataFound')}</div>
+                        <div className="text-white/30 text-center font-mono py-10 text-xs">{t('noDataFound')}</div>
                     ) : (
                         scores.map((s, i) => {
                             let rankStyles = "text-cyan-500/50";
-                            let bgStyles = "bg-white/5 hover:bg-white/10";
-                            let glow = "";
-                            
+                            let borderCls = "border-white/5 hover:bg-white/5";
+
                             if (i === 0) {
                                 rankStyles = "text-yellow-400 font-bold drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]";
-                                bgStyles = "bg-yellow-500/10 border-yellow-500/30";
-                                glow = "shadow-[0_4px_24px_-8px_rgba(250,204,21,0.3)]";
+                                borderCls = "border-yellow-500/40 hover:bg-yellow-500/5";
                             } else if (i === 1) {
-                                rankStyles = "text-gray-300 font-bold drop-shadow-[0_0_8px_rgba(209,213,219,0.8)]";
-                                bgStyles = "bg-gray-300/10 border-gray-300/30";
+                                rankStyles = "text-gray-300 font-bold drop-shadow-[0_0_6px_rgba(209,213,219,0.7)]";
+                                borderCls = "border-gray-300/30 hover:bg-white/5";
                             } else if (i === 2) {
-                                rankStyles = "text-amber-600 font-bold drop-shadow-[0_0_8px_rgba(217,119,6,0.8)]";
-                                bgStyles = "bg-amber-600/10 border-amber-600/30";
+                                rankStyles = "text-amber-600 font-bold drop-shadow-[0_0_6px_rgba(217,119,6,0.7)]";
+                                borderCls = "border-amber-600/30 hover:bg-white/5";
                             }
 
                             return (
-                            <div key={s.id} className={`flex justify-between items-center p-4 border border-white/5 rounded transition-all ${bgStyles} ${glow}`}>
-                                <div className="flex items-center gap-4">
-                                    <span className={`font-mono w-8 text-right text-lg ${rankStyles}`}>{i === 0 ? '👑' : `#${i+1}`}</span>
-                                    
-                                    <div className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center font-mono text-cyan-500/50">
+                            <div key={s.id} className={`flex justify-between items-center p-2.5 sm:p-3 border bg-white/[0.02] rounded-lg transition-colors ${borderCls}`}>
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <span className={`font-mono w-6 sm:w-7 text-right text-sm sm:text-base shrink-0 ${rankStyles}`}>{i === 0 ? '👑' : `#${i+1}`}</span>
+
+                                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center font-mono text-cyan-300/70 text-sm shrink-0">
                                         {(s.nickname?.[0] || 'U').toUpperCase()}
                                     </div>
 
-                                    <div className="flex flex-col">
-                                        <span className="text-white font-bold text-lg tracking-tight">{s.nickname || 'Unknown'}</span>
-                                        <span className="text-cyan-300/70 text-[10px] font-mono mt-1">{new Date(s.date).toLocaleDateString()}</span>
+                                    <div className="flex flex-col min-w-0">
+                                        <span className="text-white font-bold text-sm sm:text-base tracking-tight truncate">{s.nickname || 'Unknown'}</span>
+                                        <span className="text-cyan-300/60 text-[10px] font-mono">{new Date(s.date).toLocaleDateString()}</span>
                                     </div>
                                 </div>
-                                <div className="font-mono text-cyan-300 text-2xl font-bold">
+                                <div className="font-mono text-cyan-300 text-lg sm:text-xl font-bold shrink-0 ml-2">
                                     {mode === 'target' && s.depth === 100 ? t('bullseye') : s.depth.toFixed(1)}
-                                    {!(mode === 'target' && s.depth === 100) && <span className="text-xs text-white/40 ml-1">{mode === 'target' ? '%' : 'cm'}</span>}
+                                    {!(mode === 'target' && s.depth === 100) && <span className="text-[10px] text-white/40 ml-1">{mode === 'target' ? '%' : 'cm'}</span>}
                                 </div>
                             </div>
                         )})
@@ -1778,49 +2276,173 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
 
     if (isGolf) {
         winners = sortedScores.filter(s => s.acc === 100);
-        losers = sortedScores.filter(s => s.acc !== 100);
-        if (winners.length > 0) topScore = 100;
-        else topScore = -1; // no winners
+        topScore = winners.length > 0 ? 100 : -1;
+        // Castigo solo al/los más alejados del objetivo (por distancia absoluta).
+        const nonWinners = sortedScores.filter(s => s.acc !== 100);
+        if (nonWinners.length > 0) {
+            const distOf = (s: typeof sortedScores[number]) => Math.abs(s.depth - state.targetDepth);
+            const worstDist = Math.max(...nonWinners.map(distOf));
+            losers = nonWinners.filter(s => distOf(s) === worstDist);
+        } else {
+            losers = [];
+        }
     } else {
         winners = sortedScores.filter(s => s.acc === topScore);
         losers = sortedScores.filter(s => s.acc !== topScore);
     }
 
-    const PUNISHMENTS_ES = [
-        "Haz 10 flexiones ahora mismo",
-        "Paga la siguiente ronda",
-        "Imita a un macaco durante 1 minuto",
-        "El ganador elige tu foto de perfil de WhatsApp 24h",
-        "Confiesa tu amor a tu crush por mensaje",
-        "Bebe un vaso de agua con sal",
-        "Déjate maquillar por el ganador",
-        "Habla en tercera persona los próximos 15 min",
-        "Baila la Macarena sin música",
-        "Envía un audio cantando una canción de Disney al grupo familiar",
-        "Ponte la ropa del revés durante 1 hora",
-        "Deja que el ganador publique un tweet desde tu cuenta",
-        "Recibe un huevazo crudo en la cabeza (o similar)",
-        "Come una cucharada de salsa picante o mostaza sola",
-        "Actúa como un robot hasta que vuelva a ser tu turno"
-    ];
-    
-    const PUNISHMENTS_EN = [
-        "Do 10 pushups right now",
-        "Pay for the next round",
-        "Imitate a monkey for 1 minute",
-        "Winner chooses your WhatsApp profile pic for 24h",
-        "Confess your love to your crush via text",
-        "Drink a glass of salt water",
-        "Let the winner do your makeup",
-        "Speak in the third person for the next 15 mins",
-        "Dance the Macarena without music",
-        "Send a voice note singing a Disney song to your family group",
-        "Wear your clothes inside out for 1 hour",
-        "Let the winner post a tweet from your account",
-        "Get a raw egg cracked on your head (or similar)",
-        "Eat a spoonful of hot sauce or plain mustard",
-        "Act like a robot until your next turn"
-    ];
+    const PUNISHMENTS: Record<AgeRange, { es: string[], en: string[] }> = {
+        kids: {
+            es: [
+                "Imita a tu animal favorito durante 30 segundos",
+                "Canta el cumpleaños feliz con voz de robot",
+                "Habla con voz de pato durante 3 minutos",
+                "Inventa un baile ridículo y enséñalo a todos",
+                "Cuenta el chiste más malo que sepas",
+                "Camina como un cangrejo hasta tu próximo turno",
+                "Imita a un personaje de dibujos animados",
+                "Haz 10 saltos como una rana",
+                "Habla solo haciendo preguntas durante 5 minutos",
+                "Pon cara de pez durante 30 segundos sin reírte",
+                "Inventa una canción sobre el ganador",
+                "Camina hacia atrás durante 1 minuto",
+                "Cuenta una historia de miedo en 30 segundos",
+                "Imita a un superhéroe rescatando al ganador",
+                "Da 5 vueltas sobre ti mismo y sigue jugando",
+            ],
+            en: [
+                "Imitate your favorite animal for 30 seconds",
+                "Sing Happy Birthday in a robot voice",
+                "Talk like a duck for 3 minutes",
+                "Invent a silly dance and teach it to everyone",
+                "Tell the worst joke you know",
+                "Walk like a crab until your next turn",
+                "Imitate a cartoon character",
+                "Do 10 frog jumps",
+                "Only speak in questions for 5 minutes",
+                "Make a fish face for 30 seconds without laughing",
+                "Invent a song about the winner",
+                "Walk backwards for 1 minute",
+                "Tell a scary story in 30 seconds",
+                "Pretend to be a superhero rescuing the winner",
+                "Spin 5 times and keep playing",
+            ],
+        },
+        teens: {
+            es: [
+                "Habla en tercera persona los próximos 15 min",
+                "Envía un audio cantando una canción de Disney al grupo familiar",
+                "Baila la Macarena sin música",
+                "Ponte la ropa del revés durante 1 hora",
+                "Actúa como un robot hasta tu próximo turno",
+                "Imita a un influencer famoso 1 minuto",
+                "El ganador elige tu foto de perfil 24h",
+                "Habla con acento extranjero durante 10 minutos",
+                "Cuenta tu momento más vergonzoso",
+                "Hazle un cumplido sincero a cada jugador",
+                "Baila durante 30 segundos como si nadie te viera",
+                "Imita a alguien del grupo, los demás adivinan",
+                "Recita un trabalenguas 3 veces sin fallar",
+                "Llama a un familiar y dile que le quieres sin explicar nada",
+                "Haz una entrevista al ganador como reportero",
+            ],
+            en: [
+                "Speak in the third person for the next 15 mins",
+                "Send a voice note singing a Disney song to your family group",
+                "Dance the Macarena without music",
+                "Wear your clothes inside out for 1 hour",
+                "Act like a robot until your next turn",
+                "Imitate a famous influencer for 1 minute",
+                "Winner picks your profile pic for 24h",
+                "Speak in a foreign accent for 10 minutes",
+                "Tell your most embarrassing moment",
+                "Give every player a sincere compliment",
+                "Dance for 30 seconds like nobody's watching",
+                "Imitate someone in the group, others must guess",
+                "Recite a tongue-twister 3 times without slipping",
+                "Call a relative and say you love them, no explanation",
+                "Interview the winner as a TV reporter",
+            ],
+        },
+        adults: {
+            es: [
+                "Haz 10 flexiones ahora mismo",
+                "Paga la siguiente ronda",
+                "Bebe un chupito",
+                "El ganador elige tu foto de perfil de WhatsApp 24h",
+                "Confiesa tu amor a tu crush por mensaje",
+                "Bebe un vaso de agua con sal",
+                "Déjate maquillar por el ganador",
+                "Habla en tercera persona los próximos 15 min",
+                "Envía un audio cantando una canción de Disney al grupo familiar",
+                "Ponte la ropa del revés durante 1 hora",
+                "Deja que el ganador publique un tweet desde tu cuenta",
+                "Come una cucharada de salsa picante o mostaza sola",
+                "Bebe sin manos lo que te quede en el vaso",
+                "Cuenta tu peor cita",
+                "Llama a tu ex y dile que has soñado con él/ella",
+                "Imita a un macaco durante 1 minuto",
+                "Hazte un tatuaje temporal con boli del que diga el ganador",
+            ],
+            en: [
+                "Do 10 pushups right now",
+                "Pay for the next round",
+                "Take a shot",
+                "Winner chooses your WhatsApp profile pic for 24h",
+                "Confess your love to your crush via text",
+                "Drink a glass of salt water",
+                "Let the winner do your makeup",
+                "Speak in the third person for the next 15 mins",
+                "Send a voice note singing a Disney song to your family group",
+                "Wear your clothes inside out for 1 hour",
+                "Let the winner post a tweet from your account",
+                "Eat a spoonful of hot sauce or plain mustard",
+                "Drink what's left in your glass without using hands",
+                "Tell your worst date story",
+                "Text your ex and say you dreamed of them",
+                "Imitate a monkey for 1 minute",
+                "Get a pen tattoo of whatever the winner draws",
+            ],
+        },
+        mixed: {
+            es: [
+                "Imita a tu animal favorito durante 30 segundos",
+                "Canta el cumpleaños feliz con voz de robot",
+                "Inventa un baile ridículo y enséñalo a todos",
+                "Cuenta el chiste más malo que sepas",
+                "Camina como un cangrejo hasta tu próximo turno",
+                "Habla con voz de pato durante 3 minutos",
+                "Hazle un cumplido sincero a cada jugador",
+                "Habla con acento extranjero durante 5 minutos",
+                "Inventa una canción sobre el ganador",
+                "Imita a un personaje famoso 30 segundos",
+                "Pon cara de pez durante 30 segundos sin reírte",
+                "Cuenta tu chiste favorito de pequeño",
+                "Haz 10 saltos como una rana",
+                "Recita un trabalenguas 3 veces sin fallar",
+                "Camina hacia atrás durante 1 minuto",
+            ],
+            en: [
+                "Imitate your favorite animal for 30 seconds",
+                "Sing Happy Birthday in a robot voice",
+                "Invent a silly dance and teach it to everyone",
+                "Tell the worst joke you know",
+                "Walk like a crab until your next turn",
+                "Talk like a duck for 3 minutes",
+                "Give every player a sincere compliment",
+                "Speak in a foreign accent for 5 minutes",
+                "Invent a song about the winner",
+                "Imitate a famous character for 30 seconds",
+                "Make a fish face for 30 seconds without laughing",
+                "Tell your favorite childhood joke",
+                "Do 10 frog jumps",
+                "Recite a tongue-twister 3 times without slipping",
+                "Walk backwards for 1 minute",
+            ],
+        },
+    };
+    const ageRange: AgeRange = state.multiplayer.ageRange || 'adults';
+    const punList = PUNISHMENTS[ageRange][lang];
 
     const [punishments, setPunishments] = useState<{name: string, task: string}[] | null>(null);
     const [isSpinning, setIsSpinning] = useState(false);
@@ -1830,7 +2452,6 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
         setIsSpinning(true);
         let spins = 0;
         const interval = setInterval(() => {
-            const punList = lang === 'es' ? PUNISHMENTS_ES : PUNISHMENTS_EN;
             const randomPuns = losers.map(loser => ({
                 name: loser.name,
                 task: punList[Math.floor(Math.random() * punList.length)]
