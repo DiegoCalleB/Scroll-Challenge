@@ -378,6 +378,103 @@ async function shareText(title: string, text: string, fallbackAlert: string): Pr
     }
 }
 
+interface ShareCardData {
+    mode: 'dive' | 'time' | 'target' | 'daily';
+    score: number;
+    targetDepth?: number;
+    dayNumber?: number;
+    isRecord?: boolean;
+}
+
+async function generateShareCard(data: ShareCardData): Promise<File | null> {
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1080;
+        canvas.height = 1080;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        const grad = ctx.createLinearGradient(0, 0, 0, 1080);
+        grad.addColorStop(0, '#0a0a1a');
+        grad.addColorStop(1, '#1a1a3a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1080, 1080);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 52px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('SCROLL CHALLENGE', 540, 130);
+
+        const modeColors: Record<string, string> = { dive: '#f97316', time: '#22d3ee', target: '#a78bfa', daily: '#34d399' };
+        const modeLabels: Record<string, string> = { dive: 'ONE SHOT', time: '15s SPRINT', target: 'TARGET', daily: 'DAILY GOLF' };
+        ctx.fillStyle = modeColors[data.mode] || '#22d3ee';
+        ctx.font = 'bold 36px monospace';
+        ctx.fillText(modeLabels[data.mode] || data.mode.toUpperCase(), 540, 200);
+
+        const isPercentage = data.mode === 'target' || data.mode === 'daily';
+        const scoreText = isPercentage ? `${data.score.toFixed(0)}%` : `${data.score.toFixed(1)}cm`;
+        ctx.fillStyle = isPercentage && data.score >= TARGET_HIT_THRESHOLD ? '#4ade80' : isPercentage && data.score > 0 ? '#facc15' : '#ffffff';
+        ctx.font = 'bold 220px monospace';
+        ctx.fillText(scoreText, 540, 580);
+
+        if (data.targetDepth) {
+            ctx.fillStyle = '#888888';
+            ctx.font = '32px monospace';
+            ctx.fillText(`Target: ${data.targetDepth}cm`, 540, 650);
+        }
+
+        if (data.mode === 'daily' && data.dayNumber) {
+            ctx.fillStyle = '#aaaaaa';
+            ctx.font = '36px monospace';
+            ctx.fillText(`Daily #${data.dayNumber}`, 540, 710);
+            const pct = data.score;
+            const filled = Math.round(pct / 10);
+            const barColor = pct >= TARGET_HIT_THRESHOLD ? '#4ade80' : pct >= 70 ? '#facc15' : pct >= 40 ? '#fb923c' : '#f87171';
+            const blockW = 72, blockH = 36, gap = 8;
+            const totalW = 10 * blockW + 9 * gap;
+            const startX = (1080 - totalW) / 2;
+            for (let i = 0; i < 10; i++) {
+                ctx.fillStyle = i < filled ? barColor : '#333333';
+                ctx.fillRect(startX + i * (blockW + gap), 740, blockW, blockH);
+            }
+        }
+
+        if (data.isRecord) {
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 40px monospace';
+            ctx.fillText('★ NUEVO RÉCORD', 540, 880);
+        }
+
+        ctx.fillStyle = '#555555';
+        ctx.font = '22px monospace';
+        ctx.fillText('play.google.com/store/apps/details?id=com.scrollchallenge.game', 540, 980);
+
+        return new Promise(resolve => {
+            canvas.toBlob(blob => {
+                if (!blob) return resolve(null);
+                resolve(new File([blob], 'scroll-result.png', { type: 'image/png' }));
+            }, 'image/png');
+        });
+    } catch {
+        return null;
+    }
+}
+
+async function shareResult(title: string, text: string, cardData: ShareCardData, fallbackAlert: string): Promise<boolean> {
+    try {
+        const file = await generateShareCard(cardData);
+        if (file && typeof navigator !== 'undefined' && typeof (navigator as any).canShare === 'function' && (navigator as any).canShare({ files: [file] })) {
+            await (navigator as any).share({ title, text, files: [file] });
+            return true;
+        }
+    } catch (e) {
+        if (e && typeof e === 'object' && 'message' in e && /cancel/i.test(String((e as any).message))) {
+            return false;
+        }
+    }
+    return shareText(title, text, fallbackAlert);
+}
+
 async function shareDailyResult(cfg: DailyConfig, result: DailyResult, lang: Language): Promise<boolean> {
     const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
     const pct = result.score;
