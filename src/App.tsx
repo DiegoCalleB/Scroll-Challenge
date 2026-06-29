@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Component } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { InAppReview } from '@capacitor-community/in-app-review';
 import { Shovel, Bone, ThumbsUp, Eye, Shield, Flame, Crown, Zap, Timer, Target as TargetIcon, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { audio } from './audio';
 
@@ -350,6 +352,97 @@ function loadDailyHistory(): Record<string, DailyResult> {
     }
 }
 
+// --- Feature Flags ---
+interface FeatureFlags {
+    latestVersionCode?: number;
+    message?: string;
+    disabledFeatures?: string[];
+}
+const DEFAULT_FLAGS: FeatureFlags = {};
+
+async function fetchFeatureFlags(): Promise<FeatureFlags> {
+    try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
+        const res = await fetch('https://diegocalleb.github.io/Scroll-Challenge/flags.json', {
+            signal: controller.signal,
+            cache: 'no-store',
+        });
+        clearTimeout(timeout);
+        if (!res.ok) return DEFAULT_FLAGS;
+        return await res.json() as FeatureFlags;
+    } catch {
+        return DEFAULT_FLAGS;
+    }
+}
+
+// --- Error reporting ---
+interface StoredError { message: string; stack?: string; timestamp: string; userAgent: string; }
+
+function storeError(err: Error, context?: string): void {
+    try {
+        const errors: StoredError[] = JSON.parse(localStorage.getItem('sc_errors') || '[]');
+        errors.unshift({
+            message: `${context ? `[${context}] ` : ''}${err.message}`,
+            stack: err.stack?.split('\n').slice(0, 5).join('\n'),
+            timestamp: new Date().toISOString(),
+            userAgent: navigator.userAgent,
+        });
+        if (errors.length > 10) errors.length = 10;
+        localStorage.setItem('sc_errors', JSON.stringify(errors));
+    } catch { /* silently ignore */ }
+}
+
+function openErrorReport(): void {
+    const errors: StoredError[] = JSON.parse(localStorage.getItem('sc_errors') || '[]');
+    const body = errors.length > 0
+        ? errors.map((e, i) => `#${i + 1} [${e.timestamp}]\n${e.message}\n${e.stack || ''}`).join('\n\n---\n\n')
+        : 'No error details recorded.';
+    const ua = errors[0]?.userAgent || navigator.userAgent;
+    window.open(
+        `mailto:diego.delacalleb@gmail.com?subject=Scroll%20Challenge%20v1.1.0%20Error%20Report&body=${encodeURIComponent(`Device: ${ua}\n\n---\n\n${body}`)}`,
+        '_blank'
+    );
+}
+
+// --- Error Boundary ---
+export class ErrorBoundary extends (Component as any) {
+    constructor(props: { children: React.ReactNode }) {
+        super(props);
+        this.state = { hasError: false };
+    }
+    static getDerivedStateFromError(): { hasError: boolean } {
+        return { hasError: true };
+    }
+    componentDidCatch(error: Error, info: React.ErrorInfo): void {
+        storeError(error, info.componentStack?.split('\n')[1]?.trim());
+    }
+    render() {
+        if (this.state.hasError) {
+            return (
+                <div style={{ position: 'fixed', inset: 0, background: '#000', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', padding: '32px', fontFamily: 'monospace', color: '#fff', textAlign: 'center' }}>
+                    <div style={{ fontSize: '48px' }}>⚠️</div>
+                    <div style={{ fontSize: '18px', fontWeight: 'bold', letterSpacing: '0.2em' }}>SYSTEM ERROR</div>
+                    <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '14px' }}>An unexpected error occurred.</div>
+                    <button
+                        onClick={() => this.setState({ hasError: false })}
+                        style={{ marginTop: '12px', padding: '8px 24px', border: '1px solid rgba(34,211,238,0.5)', color: '#67e8f9', background: 'transparent', borderRadius: '8px', cursor: 'pointer', fontSize: '14px' }}
+                    >
+                        RETRY
+                    </button>
+                    <button
+                        onClick={openErrorReport}
+                        style={{ color: 'rgba(255,255,255,0.3)', fontSize: '12px', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
+                    >
+                        Report problem
+                    </button>
+                </div>
+            );
+        }
+        return this.props.children;
+    }
+}
+
 const PLAYSTORE_URL = 'https://play.google.com/store/apps/details?id=com.scrollchallenge.game&pcampaignid=web_share';
 const TARGET_HIT_THRESHOLD = 95; // % mínimo para considerar acierto en modo target/golf
 
@@ -463,8 +556,22 @@ async function generateShareCard(data: ShareCardData): Promise<File | null> {
 async function shareResult(title: string, text: string, cardData: ShareCardData, fallbackAlert: string): Promise<boolean> {
     try {
         const file = await generateShareCard(cardData);
-        if (file && typeof navigator !== 'undefined' && typeof (navigator as any).canShare === 'function' && (navigator as any).canShare({ files: [file] })) {
-            await (navigator as any).share({ title, text, files: [file] });
+        if (file) {
+            // Blob → base64 (sin el prefijo data:...)
+            const base64 = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve((reader.result as string).split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+
+            const fileName = `scroll_result_${Date.now()}.png`;
+            await Filesystem.writeFile({ path: fileName, data: base64, directory: Directory.Cache });
+            const { uri } = await Filesystem.getUri({ path: fileName, directory: Directory.Cache });
+            await Share.share({ title, text, files: [uri], dialogTitle: title });
+
+            // limpieza del archivo temporal
+            Filesystem.deleteFile({ path: fileName, directory: Directory.Cache }).catch(() => {});
             return true;
         }
     } catch (e) {
@@ -584,6 +691,8 @@ export default function App() {
   const [showProfile, setShowProfile] = useState(false);
   const [opponent, setOpponent] = useState<{nickname: string, depth: number} | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(DEFAULT_FLAGS);
+  const [showUpdateBanner, setShowUpdateBanner] = useState(false);
 
   useEffect(() => {
       const timer = setTimeout(() => {
@@ -654,11 +763,49 @@ export default function App() {
 
   const setUiModeRef = useRef(setUiMode);
   const setFlashMilestoneRef = useRef(setFlashMilestone);
-  
+  const localNicknameRef = useRef(localNickname);
+  const triggerReviewRef = useRef<(isRecord: boolean) => void>(() => {});
+
   useEffect(() => {
     setUiModeRef.current = setUiMode;
     setFlashMilestoneRef.current = setFlashMilestone;
-  }, [setUiMode, setFlashMilestone]);
+    localNicknameRef.current = localNickname;
+  }, [setUiMode, setFlashMilestone, localNickname]);
+
+  // In-App Review: trigger after personal record, with 30-day cooldown and 3-request max
+  useEffect(() => {
+    triggerReviewRef.current = (isRecord: boolean) => {
+        if (!isRecord) return;
+        try {
+            const lastReview = parseInt(localStorage.getItem('sc_review_last') || '0', 10);
+            const reviewCount = parseInt(localStorage.getItem('sc_review_count') || '0', 10);
+            const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+            if (reviewCount >= 3 || (lastReview > 0 && Date.now() - lastReview < thirtyDays)) return;
+            setTimeout(async () => {
+                try {
+                    await InAppReview.requestReview();
+                    localStorage.setItem('sc_review_last', String(Date.now()));
+                    localStorage.setItem('sc_review_count', String(reviewCount + 1));
+                } catch { /* silently ignore */ }
+            }, 2000);
+        } catch { /* silently ignore */ }
+    };
+  }, []);
+
+  // Feature flags: fetch on mount, check for update
+  useEffect(() => {
+    fetchFeatureFlags().then(async (flags) => {
+        setFeatureFlags(flags);
+        if (flags.latestVersionCode) {
+            try {
+                const info = await CapacitorApp.getInfo();
+                if (flags.latestVersionCode > parseInt(info.build, 10)) {
+                    setShowUpdateBanner(true);
+                }
+            } catch { /* not a native context */ }
+        }
+    });
+  }, []);
 
   useEffect(() => {
     // Mobile Back button handling
@@ -721,7 +868,13 @@ export default function App() {
         
         let newScoreValue = parseFloat(s.depth.toFixed(1));
         if (played === 'target') {
-            newScoreValue = s.depth > s.targetDepth ? 0 : parseFloat(((s.depth / s.targetDepth) * 100).toFixed(1));
+            const rd = parseFloat(s.depth.toFixed(1));
+            const rt = parseFloat(s.targetDepth.toFixed(1));
+            newScoreValue = rd > rt
+                ? 0
+                : rd === rt
+                    ? 100
+                    : parseFloat(((s.depth / s.targetDepth) * 100).toFixed(1));
         }
 
         if (s.multiplayer.active) {
@@ -731,8 +884,25 @@ export default function App() {
                 player: s.multiplayer.currentPlayer,
                 name: pName,
                 depth: s.depth,
-                acc: newScoreValue // for target it's %, for others it's just depth
+                acc: newScoreValue
             });
+
+            // Guardar el score de este jugador en el ranking local
+            try {
+                let mpScores: any[] = JSON.parse(localStorage.getItem(`sc_scores_${played}`) || '[]');
+                if (!Array.isArray(mpScores)) mpScores = [];
+                mpScores.push({
+                    id: Date.now().toString() + Math.random(),
+                    nickname: pName,
+                    depth: newScoreValue,
+                    mode: played,
+                    date: new Date().toISOString()
+                });
+                mpScores.sort((a: any, b: any) => b.depth - a.depth);
+                if (mpScores.length > 50) mpScores.length = 50;
+                localStorage.setItem(`sc_scores_${played}`, JSON.stringify(mpScores));
+            } catch(e) {}
+
             if (s.multiplayer.currentPlayer < s.multiplayer.numPlayers) {
                 s.mode = 'multi_transition';
                 setUiModeRef.current('multi_transition');
@@ -768,6 +938,7 @@ export default function App() {
         s.isNewRecord = isNewLocalBest;
         s.mode = 'gameover';
         setUiModeRef.current('gameover');
+        triggerReviewRef.current(isNewLocalBest);
 
         if (s.isDaily && s.dailyConfig) {
             try {
@@ -813,7 +984,7 @@ export default function App() {
         }
         localScores.push({
             id: Date.now().toString() + Math.random(),
-            nickname: localStorage.getItem('sc_nickname') || 'Unknown Pilot',
+            nickname: localNicknameRef.current,
             depth: newScoreValue,
             mode: played,
             date: new Date().toISOString()
@@ -977,7 +1148,14 @@ export default function App() {
                     // draw ball
                     ctx.fillStyle = 'white';
                     ctx.beginPath();
-                    const isPerfect = parseFloat(((state.depth > state.targetDepth ? 0 : state.depth / state.targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD;
+                    const rd = parseFloat(state.depth.toFixed(1));
+                    const rt = parseFloat(state.targetDepth.toFixed(1));
+                    const accuracyScore = rd > rt
+                        ? 0
+                        : rd === rt
+                            ? 100
+                            : parseFloat(((state.depth / state.targetDepth) * 100).toFixed(1));
+                    const isPerfect = accuracyScore >= TARGET_HIT_THRESHOLD;
                     
                     if (state.mode === 'multi_results' || state.mode === 'menu') {
                          // Hide ball in menu or results
@@ -1327,6 +1505,26 @@ export default function App() {
     setUiMode(targetMode);
   };
 
+  const retryGame = () => {
+    const state = gameState.current;
+    if (state.isDaily && state.dailyConfig) {
+        const history = loadDailyHistory();
+        const result = history[state.dailyConfig.date];
+        const used = result?.attempts || 0;
+        const max = DAILY_MAX_ATTEMPTS + (result?.bonusGranted ? 1 : 0);
+        if (used >= max) { setUiMode('menu'); return; }
+    }
+    startGame(
+        state.playedMode as 'dive' | 'time' | 'target',
+        state.multiplayer.numPlayers,
+        state.multiplayer.playerNames,
+        state.targetGolfMode,
+        state.playedMode === 'target' ? state.targetDepth : undefined,
+        state.isDaily ? state.dailyConfig : null,
+        state.multiplayer.ageRange,
+    );
+  };
+
   const nextMultiplayerTurn = () => {
     const state = gameState.current;
     state.multiplayer.currentPlayer += 1;
@@ -1444,21 +1642,19 @@ export default function App() {
                  className="hud-overlay"
               >
                   <div className="hud-top">
-                      <div>
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/40 text-cyan-300 font-mono text-[10px] tracking-[0.2em] uppercase">
-                            {uiMode === 'time' ? <Timer className="w-3 h-3" /> : uiMode === 'target' ? <TargetIcon className="w-3 h-3" /> : <Zap className="w-3 h-3" />}
-                            {uiMode === 'time' ? t('sprint15') : uiMode === 'target' ? t('targetModeTitle') : t('singleFlick')}
-                          </div>
+                      <div className="flex flex-col gap-2">
                           {gameState.current.multiplayer.active && (
-                            <div className="text-yellow-400 font-black italic mt-2 text-sm drop-shadow-[0_0_5px_rgba(234,179,8,0.8)] uppercase tracking-widest truncate max-w-[150px] inline-block -mb-1">
+                            <div className="text-yellow-400 font-black italic text-sm drop-shadow-[0_0_5px_rgba(234,179,8,0.8)] uppercase tracking-widest truncate max-w-[150px] inline-block">
                                {gameState.current.multiplayer.playerNames[gameState.current.multiplayer.currentPlayer - 1] || `${t('player')} ${gameState.current.multiplayer.currentPlayer}`}
                             </div>
                           )}
-                          <div className="mt-3 flex items-center gap-1.5 text-[11px] font-mono text-white/70">
-                              <Trophy className="w-3 h-3 text-yellow-400/80" />
-                              <span className="text-white/50 tracking-widest uppercase">{t('bestOdometer')}</span>
-                              <span className="text-white font-bold">{uiMode === 'time' ? `${gameState.current.highScoreTime.toFixed(1)}cm` : uiMode === 'target' ? `${gameState.current.highScoreTarget.toFixed(1)}%` : `${gameState.current.highScoreDive.toFixed(1)}cm`}</span>
-                          </div>
+                          {uiMode === 'target' && (
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-yellow-500/10 border border-yellow-500/40 font-mono text-[11px] tracking-[0.15em] uppercase">
+                              <TargetIcon className="w-3 h-3 text-yellow-300" />
+                              <span className="text-yellow-400/70">{t('targetLabel')}</span>
+                              <span className="font-bold text-yellow-200">{gameState.current.targetDepth.toFixed(0)}cm</span>
+                            </div>
+                          )}
                       </div>
                       <div className="timer-box">
                           <div ref={timerLabelRef} className="timer-label">{uiMode === 'time' ? t('hudPulse') : uiMode === 'target' ? t('hudAttempts') : t('hudRemaining')}</div>
@@ -1504,13 +1700,6 @@ export default function App() {
                           </div>
                       </div>
                       )}
-                      
-                      <div className="stat-group">
-                          <div className="friction-indicator">
-                              <div className="label">{t('hudFriction')}</div>
-                              <div style={{fontSize: '24px'}}>{Math.max(0, 0.985 - Math.min(0.02, gameState.current.depth * 0.0000005)).toFixed(2)}<span style={{fontSize: '12px', opacity: 0.5}}>μ</span></div>
-                          </div>
-                      </div>
                   </div>
               </motion.div>
           )}
@@ -1530,6 +1719,8 @@ export default function App() {
                   onHowTo={() => setShowHowTo(true)}
                   lang={lang}
                   setLang={setLang}
+                  showUpdateBanner={showUpdateBanner}
+                  setShowUpdateBanner={setShowUpdateBanner}
               />
           )}
           {uiMode === 'menu' && showLeaderboard && (
@@ -1565,7 +1756,7 @@ export default function App() {
               />
           )}
           {uiMode === 'gameover' && (
-              <GameOverOverlay mode={gameState.current.playedMode as any} depth={gameState.current.depth} targetDepth={gameState.current.targetDepth} onRestart={() => setUiMode('menu')} lang={lang} isNewRecord={gameState.current.isNewRecord} golfMode={gameState.current.targetGolfMode} dailyConfig={gameState.current.isDaily ? gameState.current.dailyConfig : null} />
+              <GameOverOverlay mode={gameState.current.playedMode as any} depth={gameState.current.depth} targetDepth={gameState.current.targetDepth} onRestart={() => setUiMode('menu')} onRetry={retryGame} lang={lang} isNewRecord={gameState.current.isNewRecord} golfMode={gameState.current.targetGolfMode} dailyConfig={gameState.current.isDaily ? gameState.current.dailyConfig : null} />
           )}
       </AnimatePresence>
 
@@ -1610,8 +1801,10 @@ interface MenuOverlayProps {
     onHowTo: ()=>void;
     lang: Language;
     setLang: React.Dispatch<React.SetStateAction<Language>>;
+    showUpdateBanner: boolean;
+    setShowUpdateBanner: React.Dispatch<React.SetStateAction<boolean>>;
 }
-const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShare, hsDive, hsTime, hsTarget, onLeaderboard, onHowTo, lang, setLang }) => {
+const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShare, hsDive, hsTime, hsTarget, onLeaderboard, onHowTo, lang, setLang, showUpdateBanner, setShowUpdateBanner }) => {
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
   const [showPartyConfig, setShowPartyConfig] = useState<'dive'|'time'|'target'|null>(null);
   const dailyCfg = getDailyConfig();
@@ -1624,7 +1817,7 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
   const dailyExhausted = dailyAttemptsLeft === 0;
   const canEarnBonus = !dailyBonusGranted && dailyAttemptsUsed > 0;
   const dailyStreak = computeDailyStreak(dailyHistory);
-  const [targetGolfMode, setTargetGolfMode] = useState(false);
+  const [targetGolfMode, setTargetGolfMode] = useState(true);
   const [ageRange, setAgeRange] = useState<AgeRange>(() => {
     const saved = localStorage.getItem('sc_party_age');
     if (saved === 'kids' || saved === 'teens' || saved === 'adults' || saved === 'mixed') return saved;
@@ -1697,25 +1890,28 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                     </h2>
                     
                     <div className="flex items-center gap-6 my-8">
-                        <button onClick={()=>updateNumPlayers(Math.max(1, numPlayers-1))} className="w-12 h-12 rounded-full border border-yellow-500/50 text-white text-2xl flex items-center justify-center hover:bg-yellow-500/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]">-</button>
-                        <div className="text-5xl font-black italic text-white w-20 text-center drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">{numPlayers}</div>
-                        <button onClick={()=>updateNumPlayers(Math.min(MAX_PLAYERS, numPlayers+1))} className="w-12 h-12 rounded-full border border-yellow-500/50 text-white text-2xl flex items-center justify-center hover:bg-yellow-500/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]">+</button>
+                        <button aria-label={lang === 'es' ? 'Quitar jugador' : 'Remove player'} onClick={()=>updateNumPlayers(Math.max(1, numPlayers-1))} className="w-12 h-12 rounded-full border border-yellow-500/50 text-white text-2xl flex items-center justify-center hover:bg-yellow-500/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]">-</button>
+                        <div className="text-5xl font-black italic text-white w-20 text-center tabular-nums drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">{numPlayers}</div>
+                        <button aria-label={lang === 'es' ? 'Añadir jugador' : 'Add player'} onClick={()=>updateNumPlayers(Math.min(MAX_PLAYERS, numPlayers+1))} className="w-12 h-12 rounded-full border border-yellow-500/50 text-white text-2xl flex items-center justify-center hover:bg-yellow-500/20 shadow-[0_0_15px_rgba(255,255,255,0.2)]">+</button>
                     </div>
                     <div className="text-white font-mono tracking-widest text-sm mb-4 uppercase opacity-80">
                         {numPlayers} {numPlayers === 1 ? t('player') : t('players')}
                     </div>
 
                     {numPlayers > 1 && (
-                        <div className="w-full flex flex-col gap-2 mb-6 max-h-[25vh] overflow-y-auto no-scrollbar pr-2">
+                        <div className="w-full flex flex-col gap-2 mb-6 max-h-[25vh] overflow-y-auto overscroll-contain no-scrollbar pr-2">
                             {Array.from({ length: numPlayers }).map((_, i) => (
                                 <div key={i} className="flex flex-col">
-                                    <label className="text-white/40 text-[10px] font-mono tracking-widest uppercase mb-1">{t('player')} {i + 1}</label>
-                                    <input 
-                                        type="text" 
-                                        placeholder={`${t('player')} ${i + 1}`}
+                                    <label htmlFor={`player-name-${i}`} className="text-white/40 text-[10px] font-mono tracking-widest uppercase mb-1">{t('player')} {i + 1}</label>
+                                    <input
+                                        id={`player-name-${i}`}
+                                        type="text"
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        placeholder={`${t('player')} ${i + 1}…`}
                                         value={playerNames[i]}
                                         onChange={(e) => handleNameChange(i, e.target.value)}
-                                        className="bg-white/5 border border-white/20 rounded p-2 text-white font-mono text-sm placeholder:text-white/20 focus:outline-none focus:border-yellow-500/50"
+                                        className="bg-white/5 border border-white/20 rounded p-2 text-white font-mono text-sm placeholder:text-white/20 focus:border-yellow-500/50"
                                     />
                                 </div>
                             ))}
@@ -1728,7 +1924,10 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                                 <span className="text-white font-black italic tracking-widest uppercase text-sm">GOLF THEME</span>
                                 <span className="text-white/40 font-mono text-[10px] uppercase">{lang === 'es' ? 'HOYO EN UNO 100%' : '100% HOLE IN ONE'}</span>
                             </div>
-                            <button 
+                            <button
+                                role="switch"
+                                aria-checked={targetGolfMode}
+                                aria-label="Golf theme"
                                 onClick={() => setTargetGolfMode(!targetGolfMode)}
                                 className={`w-12 h-6 rounded-full transition-colors relative flex items-center px-1 ${targetGolfMode ? 'bg-green-500' : 'bg-white/20'}`}
                             >
@@ -1756,12 +1955,12 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                                             className={`flex flex-col items-center justify-center py-2 px-1 rounded-lg border transition-all ${active ? 'bg-yellow-500/20 border-yellow-500/60 shadow-[0_0_10px_rgba(234,179,8,0.3)]' : 'bg-white/5 border-white/10 hover:border-white/30'}`}
                                         >
                                             <span className={`text-[10px] font-black italic tracking-wider uppercase ${active ? 'text-yellow-200' : 'text-white/80'}`}>{label}</span>
-                                            <span className={`text-[8px] font-mono mt-0.5 ${active ? 'text-yellow-100/70' : 'text-white/40'}`}>{desc}</span>
+                                            <span className={`text-[10px] font-mono mt-0.5 ${active ? 'text-yellow-100/80' : 'text-white/55'}`}>{desc}</span>
                                         </button>
                                     );
                                 })}
                             </div>
-                            <div className="text-white/30 text-[9px] font-mono text-center mt-2 uppercase tracking-wider">{t('ageRangeHint')}</div>
+                            <div className="text-white/50 text-[10px] font-mono text-center mt-2 uppercase tracking-wider">{t('ageRangeHint')}</div>
                         </div>
                     )}
 
@@ -1781,7 +1980,7 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
         )}
 
 
-        <div className="max-w-4xl w-full p-6 md:p-8 flex flex-col items-center overflow-y-auto max-h-screen no-scrollbar relative">
+        <div className="max-w-4xl w-full p-6 md:p-8 flex flex-col items-center overflow-y-auto overscroll-contain max-h-screen no-scrollbar relative">
              <div className="w-full flex justify-between items-center mb-12 sm:absolute sm:top-6 sm:inset-x-0 sm:px-8 pointer-events-none">
                  <div className="pointer-events-auto">
                     <button 
@@ -1818,6 +2017,27 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
              </div>
 
              <div className="w-full max-w-5xl px-4 flex flex-col gap-3">
+                 {showUpdateBanner && (
+                     <div className="flex items-center gap-2 px-3 py-2 bg-yellow-500/10 border border-yellow-500/30 rounded-xl text-xs font-mono text-yellow-300">
+                         <span>🔔</span>
+                         <span className="flex-1">{lang === 'es' ? 'Nueva versión disponible' : 'New version available'}</span>
+                         <a
+                             href={PLAYSTORE_URL}
+                             target="_blank"
+                             rel="noopener noreferrer"
+                             className="px-2 py-1 bg-yellow-500/20 hover:bg-yellow-500/30 rounded text-yellow-200 transition-colors"
+                         >
+                             {lang === 'es' ? 'Actualizar' : 'Update'}
+                         </a>
+                         <button
+                             onClick={() => setShowUpdateBanner(false)}
+                             aria-label={lang === 'es' ? 'Cerrar aviso' : 'Dismiss notice'}
+                             className="text-yellow-400/50 hover:text-yellow-400 px-1 ml-1"
+                         >
+                             ✕
+                         </button>
+                     </div>
+                 )}
                  <div className={`relative w-full mb-3 p-3 sm:p-4 bg-gradient-to-br from-fuchsia-900/40 via-black/60 to-purple-900/30 border rounded-2xl overflow-hidden ${dailyExhausted ? 'border-white/10' : 'border-fuchsia-500/30'}`}>
                     <div className="flex items-center gap-3">
                         <button
@@ -1916,19 +2136,45 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                        </div>
                    </button>
                  </div>
+
+                 {/* Invite a friend */}
+                 <button
+                     onClick={async () => {
+                         await shareText(
+                             t('heroTitle'),
+                             lang === 'es'
+                                 ? `¡Echa un vistazo a Scroll Challenge! El juego de scroll más adictivo. ¿Cuánto puedes llegar? ${PLAYSTORE_URL}`
+                                 : `Check out Scroll Challenge! The most addictive scrolling game. How far can you go? ${PLAYSTORE_URL}`,
+                             t('shareAlert')
+                         );
+                     }}
+                     className="w-full flex items-center justify-center gap-2 py-2.5 text-xs font-mono text-white/40 hover:text-white/60 transition-colors border border-white/10 hover:border-white/20 rounded-xl"
+                 >
+                     <span>📤</span>
+                     <span>{lang === 'es' ? 'INVITAR A UN AMIGO' : 'INVITE A FRIEND'}</span>
+                 </button>
+
               </div>
         </div>
     </motion.div>
   );
 };
 
-function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecord, golfMode, dailyConfig }: { mode: Mode, depth: number, targetDepth: number, onRestart: ()=>void, lang: Language, isNewRecord: boolean, golfMode?: boolean, dailyConfig?: DailyConfig | null }) {
+function GameOverOverlay({ mode, depth, targetDepth, onRestart, onRetry, lang, isNewRecord, golfMode, dailyConfig }: { mode: Mode, depth: number, targetDepth: number, onRestart: ()=>void, onRetry: ()=>void, lang: Language, isNewRecord: boolean, golfMode?: boolean, dailyConfig?: DailyConfig | null }) {
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
+
+  const rd = parseFloat(depth.toFixed(1));
+  const rt = parseFloat(targetDepth.toFixed(1));
+  const accuracyScore = rd > rt
+      ? 0
+      : rd === rt
+          ? 100
+          : parseFloat(((depth / targetDepth) * 100).toFixed(1));
 
   const handleShare = async () => {
       let text = '';
       const scoreVal = mode === 'target'
-          ? (depth > targetDepth ? 0 : parseFloat(((depth / targetDepth) * 100).toFixed(1)))
+          ? accuracyScore
           : parseFloat(depth.toFixed(1));
 
       if (dailyConfig) {
@@ -1979,7 +2225,7 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
         className={`absolute inset-0 z-50 flex items-center justify-center ${golfMode ? 'bg-black/60 backdrop-blur-sm' : 'bg-black/80 backdrop-blur-md'}`}
         onPointerDown={e => e.stopPropagation()} 
     >
-        <div className="flex flex-col items-center p-12 border border-white/10 bg-white/5 rounded-3xl max-w-sm w-full mx-4 text-center relative overflow-hidden">
+        <div className="flex flex-col items-center p-12 border border-white/10 bg-white/5 rounded-3xl max-w-sm w-full mx-4 text-center relative overflow-visible">
              
              {isNewRecord && (
                  <motion.div 
@@ -2008,39 +2254,64 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
                      </div>
                      
                      <div className="text-yellow-400/80 tracking-widest font-mono text-sm mb-2 uppercase font-bold">{t('accuracyLabel')}</div>
-                     <div className={`text-7xl sm:text-8xl font-black tracking-tighter ${golfMode && parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) < TARGET_HIT_THRESHOLD ? 'text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] border-red-500/30' : golfMode ? 'text-green-400 drop-shadow-[0_0_20px_rgba(74,222,128,0.8)] border-green-400/30' : 'text-yellow-400 drop-shadow-[0_0_20px_rgba(253,224,71,0.8)] border-yellow-400/30'} mb-2 bg-black/60 px-8 py-4 rounded-2xl border`}>
-                         {depth > targetDepth ? 0 : parseFloat(((depth / targetDepth) * 100).toFixed(1))}%
+                     <div className={`text-7xl sm:text-8xl font-black tracking-tighter ${golfMode && accuracyScore < TARGET_HIT_THRESHOLD ? 'text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] border-red-500/30' : golfMode ? 'text-green-400 drop-shadow-[0_0_20px_rgba(74,222,128,0.8)] border-green-400/30' : 'text-yellow-400 drop-shadow-[0_0_20px_rgba(253,224,71,0.8)] border-yellow-400/30'} mb-2 bg-black/60 px-8 py-4 rounded-2xl border`}>
+                         {accuracyScore}%
                      </div>
                      
-                     {golfMode && (
-                        <div className="w-full flex flex-col items-center justify-center my-4 relative h-24">
-                            {/* Golf Hole */}
-                            <div className="absolute right-4 bottom-2 w-8 h-4 bg-black rounded-[50%] shadow-[inset_0_4px_4px_rgba(0,0,0,0.8)] border border-green-800" />
-                            {/* Flag */}
-                            <div className="absolute right-[28px] bottom-4 w-1 h-12 bg-gray-400">
-                                <div className="absolute left-0 top-0 w-6 h-4 bg-red-500" style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}></div>
-                            </div>
-                            
-                            {/* Ball */}
-                            <motion.div 
-                                className="absolute bottom-2 w-3 h-3 bg-white rounded-full shadow-inner z-10"
-                                initial={{ left: 16 }}
-                                animate={{ 
-                                    left: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? 'calc(100% - 37px)' : 'calc(100% - 80px)',
-                                    y: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? [0, -20, 0, 10] : [0, -20, 0],
-                                    scale: parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? [1, 1, 1, 0] : 1
-                                }}
-                                transition={{ duration: 1.5, type: 'spring', bounce: 0.4 }}
+                     {golfMode && (() => {
+                        const isPerfect = accuracyScore >= TARGET_HIT_THRESHOLD;
+                        return (
+                        <div className="relative w-full h-24 my-4 overflow-hidden rounded-xl bg-gradient-to-b from-green-900/30 to-green-950/50 border border-green-800/40">
+                            {/* Césped / fairway */}
+                            <div className="absolute inset-x-0 bottom-0 h-8 bg-[repeating-linear-gradient(90deg,rgba(34,197,94,0.16)_0px,rgba(34,197,94,0.16)_14px,transparent_14px,transparent_28px)]" />
+                            <div className="absolute bottom-8 inset-x-0 h-px bg-green-400/40" />
+
+                            {/* Hoyo */}
+                            <div className="absolute right-7 bottom-[22px] w-7 h-2 rounded-[50%] bg-black shadow-[inset_0_2px_3px_rgba(0,0,0,0.9)] border border-green-950" />
+                            {/* Bandera (se agita al acertar) */}
+                            <motion.div
+                                className="absolute right-[38px] bottom-[26px] w-0.5 h-11 bg-gray-300 origin-bottom z-0"
+                                animate={isPerfect ? { rotate: [0, -10, 7, -4, 0] } : {}}
+                                transition={{ delay: 1.05, duration: 0.7 }}
+                            >
+                                <div className="absolute left-0.5 top-0 w-5 h-3.5 bg-red-500 drop-shadow-[0_0_4px_rgba(239,68,68,0.6)]" style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }} />
+                            </motion.div>
+
+                            {/* Estela del putt */}
+                            <motion.div
+                                className="absolute bottom-[26px] left-4 h-0.5 rounded-full bg-gradient-to-r from-transparent to-white/50 z-0"
+                                initial={{ width: 0, opacity: 0 }}
+                                animate={{ width: [0, 70, 0], opacity: [0, 0.6, 0] }}
+                                transition={{ duration: 1.1, ease: 'easeOut' }}
                             />
-                            
-                            {/* Ground */}
-                            <div className="absolute bottom-0 left-0 right-0 h-2 bg-green-500/30 rounded" />
+
+                            {/* Bola que rueda */}
+                            <motion.div
+                                className="absolute bottom-[23px] left-4 w-4 h-4 rounded-full bg-gradient-to-br from-white to-gray-300 shadow-[0_2px_4px_rgba(0,0,0,0.5),inset_-1px_-1px_2px_rgba(0,0,0,0.25)] z-10"
+                                initial={{ left: 16, rotate: 0, y: 0, scale: 1, opacity: 1 }}
+                                animate={isPerfect
+                                    ? { left: 'calc(100% - 50px)', rotate: 720, y: [0, -10, 0, 0, 7], scale: [1, 1, 1, 1, 0.35], opacity: [1, 1, 1, 1, 0] }
+                                    : { left: 'calc(100% - 110px)', rotate: 540, y: [0, -10, 0, -3, 0] }
+                                }
+                                transition={{ duration: 1.3, ease: [0.22, 1, 0.36, 1] }}
+                            />
+
+                            {/* Destello de celebración al embocar */}
+                            {isPerfect && (
+                                <motion.div
+                                    className="absolute right-8 bottom-[20px] w-6 h-6 rounded-full bg-green-400 z-0"
+                                    initial={{ scale: 0, opacity: 0 }}
+                                    animate={{ scale: [0, 3.5], opacity: [0.7, 0] }}
+                                    transition={{ delay: 1.1, duration: 0.6, ease: 'easeOut' }}
+                                />
+                            )}
                         </div>
-                     )}
+                        );
+                     })()}
 
                      {golfMode && (
-                        <div className={`font-black italic tracking-widest text-4xl mb-6 ${parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? 'text-green-400' : 'text-red-500'}`}>
-                            {parseFloat(((depth > targetDepth ? 0 : depth / targetDepth) * 100).toFixed(1)) >= TARGET_HIT_THRESHOLD ? (lang === 'es' ? '¡HOYO EN UNO!' : 'HOLE IN ONE!') : (lang === 'es' ? '¡FALLO!' : 'MISS!')}
+                        <div className={`font-black italic tracking-widest text-4xl mb-6 ${accuracyScore >= TARGET_HIT_THRESHOLD ? 'text-green-400' : 'text-red-500'}`}>
+                            {accuracyScore >= TARGET_HIT_THRESHOLD ? (lang === 'es' ? '¡HOYO EN UNO!' : 'HOLE IN ONE!') : (lang === 'es' ? '¡FALLO!' : 'MISS!')}
                         </div>
                      )}
                  </div>
@@ -2053,16 +2324,22 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, lang, isNewRecor
                  </>
              )}
 
-             <div className="flex flex-col gap-4 w-full">
-                 <button 
+             <div className="flex flex-col gap-3 w-full">
+                 <button
                      onClick={handleShare}
                      className="w-full py-4 bg-white text-black font-bold font-mono tracking-widest rounded transition-all hover:bg-gray-200 shadow-[0_0_15px_rgba(255,255,255,0.4)]"
                  >
                      {t('shareResults')}
                  </button>
-                 <button 
+                 <button
+                     onClick={onRetry}
+                     className="w-full py-4 bg-cyan-500/20 border border-cyan-500/60 hover:bg-cyan-500/35 text-cyan-200 font-black font-mono tracking-widest rounded transition-colors"
+                 >
+                     {lang === 'es' ? '↺ REINTENTAR' : '↺ RETRY'}
+                 </button>
+                 <button
                      onClick={onRestart}
-                     className="w-full py-4 border border-cyan-500/50 hover:bg-cyan-500/20 text-cyan-300 font-mono tracking-widest rounded transition-colors"
+                     className="w-full py-3 border border-white/15 hover:bg-white/5 text-white/40 font-mono tracking-widest text-sm rounded transition-colors"
                  >
                      {t('rebootSystem')}
                  </button>
@@ -2390,7 +2667,7 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
         // Castigo solo al/los más alejados del objetivo (por distancia absoluta).
         const nonWinners = sortedScores.filter(s => s.acc < TARGET_HIT_THRESHOLD);
         if (nonWinners.length > 0) {
-            const distOf = (s: typeof sortedScores[number]) => Math.abs(s.depth - state.targetDepth);
+            const distOf = (s: typeof sortedScores[number]) => Math.abs(parseFloat(s.depth.toFixed(1)) - parseFloat(state.targetDepth.toFixed(1)));
             const worstDist = Math.max(...nonWinners.map(distOf));
             losers = nonWinners.filter(s => distOf(s) === worstDist);
         } else {
@@ -2422,6 +2699,7 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
                 "Actúa como si acabaras de ver algo increíble fuera de la ventana durante 20 segundos",
                 "Haz el gesto de cámara lenta mientras finges que marcas un gol",
                 "Haz que alguien del grupo te tome una foto con tu mejor pose de superhéroe",
+                "Haz el reto del Six Seven: cuenta del 1 al 10 pero cuando llegues al 6 y al 7 tienes que hacer el gesto viral sin decirlos. El grupo decide si lo has superado",
             ],
             en: [
                 "Waddle like a penguin across the room and back",
@@ -2442,6 +2720,7 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
                 "Act like you just spotted something incredible outside the window for 20 seconds",
                 "Do a slow-motion goal celebration",
                 "Have someone take a photo of you in your best superhero pose",
+                "Six Seven challenge: count from 1 to 10 but replace 6 and 7 with the viral gesture. The group decides if you pulled it off",
             ],
         },
         teens: {
@@ -2464,6 +2743,7 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
                 "Haz tu propia versión del baile de un videojuego que elija el grupo",
                 "Explica por qué has perdido usando términos científicos inventados",
                 "Imita cómo reaccionaría tu yo de 5 años al ver que has perdido",
+                "Haz el reto del Six Seven en modo difícil: el grupo te interrumpe aleatoriamente mientras cuentas y tienes que recuperar el ritmo sin perder el gesto viral",
             ],
             en: [
                 "Give a 30-second Oscar speech for losing this game",
@@ -2484,6 +2764,7 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
                 "Do your version of a video game victory dance the group picks",
                 "Explain why you lost using entirely made-up scientific terms",
                 "Imitate how your 5-year-old self would react to losing right now",
+                "Six Seven hard mode: count 1 to 10 with the viral gesture for 6 and 7, while the group randomly interrupts you. You must recover the rhythm without losing the move",
             ],
         },
         adults: {
@@ -2668,7 +2949,55 @@ function MultiResultsOverlay({ state, onRestart, lang }: { state: GameState, onR
                     </div>
                 )}
 
-                <button 
+                <button
+                    onClick={async () => {
+                        const modeLabel = state.playedMode === 'dive'
+                            ? (lang === 'es' ? 'ONE SHOT' : 'ONE SHOT')
+                            : state.playedMode === 'time'
+                            ? '15s SPRINT'
+                            : (lang === 'es' ? 'TARGET GOLF' : 'TARGET GOLF');
+
+                        const rows = sortedScores.map((s, i) => {
+                            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+                            const val = isTarget ? `${s.acc.toFixed(1)}%` : `${s.depth.toFixed(1)}cm`;
+                            return `${medal} ${s.name}: ${val}`;
+                        }).join('\n');
+
+                        const winnerLine = winners.length === 0
+                            ? (lang === 'es' ? '¡Nadie acertó!' : 'No winners!')
+                            : winners.length > 1
+                            ? (lang === 'es' ? `¡Empate entre ${winners.map(w => w.name).join(' y ')}!` : `Tie between ${winners.map(w => w.name).join(' and ')}!`)
+                            : (lang === 'es' ? `¡${winners[0].name} gana!` : `${winners[0].name} wins!`);
+
+                        const punishmentLines = punishments && !isSpinning
+                            ? '\n\n' + punishments.map(p =>
+                                lang === 'es'
+                                    ? `☠️ Castigo para ${p.name}:\n"${p.task}"`
+                                    : `☠️ ${p.name}'s punishment:\n"${p.task}"`
+                              ).join('\n')
+                            : '';
+
+                        const text = lang === 'es'
+                            ? `🎮 Scroll Challenge · Modo Fiesta\n${modeLabel}\n\n${rows}\n\n${winnerLine}${punishmentLines}\n\n${PLAYSTORE_URL}`
+                            : `🎮 Scroll Challenge · Party Mode\n${modeLabel}\n\n${rows}\n\n${winnerLine}${punishmentLines}\n\n${PLAYSTORE_URL}`;
+
+                        const winner = sortedScores[0];
+                        await shareResult(
+                            'Scroll Challenge',
+                            text,
+                            {
+                                mode: state.playedMode === 'target' ? 'target' : state.playedMode === 'time' ? 'time' : 'dive',
+                                score: winner.acc,
+                                targetDepth: isTarget ? state.targetDepth : undefined,
+                            },
+                            lang === 'es' ? 'Copiado al portapapeles' : 'Copied to clipboard'
+                        );
+                    }}
+                    className="w-full py-4 mb-3 bg-white text-black font-bold font-mono tracking-widest rounded-xl transition-all hover:bg-gray-200 shadow-[0_0_15px_rgba(255,255,255,0.2)] uppercase"
+                >
+                    {t('shareResults')}
+                </button>
+                <button
                     onClick={onRestart}
                     className="w-full py-4 border border-white/20 hover:bg-white/10 text-white font-mono tracking-widest text-sm rounded-xl transition-all uppercase"
                 >
