@@ -1,3 +1,11 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ * 
+ * Procedural Web Audio Engine
+ * Real-time synthesis with zero external audio assets and zero external tokens.
+ */
+
 class AudioEngine {
     private ctx: AudioContext | null = null;
     private enabled: boolean = true;
@@ -108,6 +116,55 @@ class AudioEngine {
 
     playTick() {
         this.playTone(800, 'sine', 0.05, 0.02);
+    }
+
+    /**
+     * Sónico de advertencia Anticheat (Multitouch / Scrubbing violation)
+     */
+    playAnticheatAlarm() {
+        if (!this.enabled || !this.ctx) return;
+        try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+            osc.frequency.setValueAtTime(110, this.ctx.currentTime + 0.08);
+            osc.frequency.setValueAtTime(220, this.ctx.currentTime + 0.16);
+
+            gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.28);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + 0.28);
+        } catch (e) { /* ignore */ }
+    }
+
+    /**
+     * Sónico de Boost Pad (Procedural PCG)
+     */
+    playBoostPad() {
+        if (!this.enabled || !this.ctx) return;
+        this.playTone(587.33, 'triangle', 0.08, 0.12);
+        setTimeout(() => this.playTone(880, 'sine', 0.18, 0.15), 60);
+    }
+
+    /**
+     * Sónico de Terreno Gravilla (High Drag)
+     */
+    playGravelDrag() {
+        if (!this.enabled || !this.ctx) return;
+        this.playTone(90, 'sawtooth', 0.12, 0.08);
+    }
+
+    /**
+     * Chime armónico de Flow State óptimo (DDA)
+     */
+    playFlowChime() {
+        if (!this.enabled || !this.ctx) return;
+        this.playTone(880, 'sine', 0.15, 0.06);
+        setTimeout(() => this.playTone(1174.66, 'sine', 0.25, 0.06), 80);
     }
 }
 

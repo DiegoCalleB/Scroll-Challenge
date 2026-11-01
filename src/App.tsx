@@ -10,13 +10,27 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { InAppReview } from '@capacitor-community/in-app-review';
-import { Shovel, Bone, ThumbsUp, Eye, Shield, Flame, Crown, Zap, Timer, Target as TargetIcon, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Shovel, Bone, ThumbsUp, Eye, Shield, Flame, Crown, Zap, Timer, Target as TargetIcon, Trophy, Volume2, VolumeX, Cpu, Bot, Compass, ShieldAlert } from 'lucide-react';
 import { audio } from './audio';
+import { AnticheatEngine, AnticheatStatus } from './physics/anticheatEngine';
+import { DDAEngine, DDAState } from './ai/ddaEngine';
+import { GhostEngine, GhostState } from './ai/ghostEngine';
+import { PCGEngine, TerrainFeature } from './ai/pcgEngine';
+import { academicTelemetry } from './telemetry/academicMetrics';
+import { AcademicDefenseModal } from './components/AcademicDefenseModal';
 
 const TRANSLATIONS = {
   en: {
     heroTitle: "SCROLL CHALLENGE",
     heroSub: "THE ULTIMATE SCROLLING SPORT",
+    tfmDefenseBtn: "DEFENSE TFM",
+    versusAi: "VERSUS GHOST AI",
+    versusAiDesc: "Biomechanical Rival\nGaussian-Markov Delay",
+    pcgCorridor: "PROCEDURAL RUN",
+    pcgCorridorDesc: "Deterministic PCG\nBoosts & Gravel Traps",
+    anticheatBlocked: "MULTITOUCH BLOCKED! 1 FINGER ONLY",
+    anticheatTimeout: "BALLISTIC FLICK TIMEOUT! RELEASE FINGER",
+    anticheatScrub: "SCRUBBING BLOCKED! OSCILLATION CANCELLED",
     loginBtn: "LOGIN WITH GOOGLE",
     rankingsBtn: "RANKINGS",
     singleFlick: "ONE SHOT",
@@ -129,6 +143,14 @@ const TRANSLATIONS = {
   es: {
     heroTitle: "SCROLL CHALLENGE",
     heroSub: "EL DEPORTE DE SCROLL DEFINITIVO",
+    tfmDefenseBtn: "DEFENSA TFM",
+    versusAi: "VERSUS IA FANTASMA",
+    versusAiDesc: "Rival Biomecánico\nRetardo Gaussiano-Markov",
+    pcgCorridor: "CARRERA PROCEDIMENTAL",
+    pcgCorridorDesc: "PCG Determinista\nTurbulencias y Trampas",
+    anticheatBlocked: "¡MULTITOQUE BLOQUEADO! UN SOLO DEDO",
+    anticheatTimeout: "¡TIEMPO AGOTADO! SUELTA EL DEDO TRAS EL IMPULSO",
+    anticheatScrub: "¡MOVIMIENTO OSCILATORIO CANCELADO!",
     loginBtn: "ACCEDER CON GOOGLE",
     rankingsBtn: "RANKINGS",
     singleFlick: "UN DISPARO",
@@ -278,6 +300,11 @@ interface GameState {
   };
   isDaily: boolean;
   dailyConfig: DailyConfig | null;
+  isVersusAi: boolean;
+  isPcgCorridor: boolean;
+  pcgFeatures: TerrainFeature[];
+  activePcgFeature: TerrainFeature | null;
+  roundStartTime: number;
 }
 
 const MAX_PLAYERS = 20;
@@ -693,6 +720,23 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(DEFAULT_FLAGS);
   const [showUpdateBanner, setShowUpdateBanner] = useState(false);
+  const [showTfmDefense, setShowTfmDefense] = useState(false);
+  const [anticheatAlert, setAnticheatAlert] = useState<string | null>(null);
+
+  const anticheatRef = useRef<AnticheatEngine>(new AnticheatEngine((violation) => {
+    audio.playAnticheatAlarm();
+    let msg = 'MULTITOUCH BLOCKED! 1 FINGER ONLY';
+    if (violation.type === 'DRAG_TIMEOUT') msg = 'BALLISTIC TIMEOUT: LIFT FINGER!';
+    else if (violation.type === 'DIRECTION_INVERSION') msg = 'SCRUBBING CANCELLED!';
+    else if (violation.type === 'SUPERHUMAN_JERK') msg = 'ANOMALOUS JERK DETECTED!';
+    setAnticheatAlert(msg);
+    setTimeout(() => setAnticheatAlert(null), 2500);
+  }));
+  const ddaRef = useRef<DDAEngine>(new DDAEngine());
+  const ghostRef = useRef<GhostEngine>(new GhostEngine(0.85));
+  const pcgRef = useRef<PCGEngine>(new PCGEngine(42));
+  const [ghostUiState, setGhostUiState] = useState<GhostState | null>(null);
+  const [activeFeatureUi, setActiveFeatureUi] = useState<TerrainFeature | null>(null);
 
   useEffect(() => {
       const timer = setTimeout(() => {
@@ -735,6 +779,11 @@ export default function App() {
     },
     isDaily: false,
     dailyConfig: null,
+    isVersusAi: false,
+    isPcgCorridor: false,
+    pcgFeatures: [],
+    activePcgFeature: null,
+    roundStartTime: performance.now(),
   });
 
   useEffect(() => {
@@ -937,6 +986,13 @@ export default function App() {
 
         s.isNewRecord = isNewLocalBest;
         s.mode = 'gameover';
+
+        // TFM Academic evaluation & DDA tracking
+        const roundDurationMs = performance.now() - s.roundStartTime;
+        const targetWidthCm = s.targetGolfMode ? 3.0 : 5.0;
+        academicTelemetry.recordFittsTrial(s.targetDepth || 50, targetWidthCm, s.depth, roundDurationMs);
+        ddaRef.current.recordPerformance(newScoreValue, s.isJammed, s.depth > s.targetDepth);
+
         setUiModeRef.current('gameover');
         triggerReviewRef.current(isNewLocalBest);
 
@@ -1268,10 +1324,36 @@ export default function App() {
         }
 
         if (state.mode === 'dive' || state.mode === 'time' || state.mode === 'target') {
-            
-            let fMod = 1;
-            let hMod = 1;
+            const ddaState = ddaRef.current.getState();
+            let fMod = ddaState.frictionMultiplier;
+            let hMod = 1 / ddaState.thermalDissipationMod;
             let timeLimit = false;
+
+            // PCG Feature detection
+            if (state.isPcgCorridor && state.pcgFeatures.length > 0) {
+                const activeFeat = pcgRef.current.getActiveFeature(state.depth, state.pcgFeatures);
+                if (activeFeat) {
+                    fMod *= activeFeat.frictionFactor;
+                    if (state.activePcgFeature?.id !== activeFeat.id) {
+                        state.activePcgFeature = activeFeat;
+                        setActiveFeatureUi(activeFeat);
+                        if (activeFeat.type === 'BOOST_PAD') audio.playBoostPad();
+                        else if (activeFeat.type === 'GRAVEL_PATCH') audio.playGravelDrag();
+                    }
+                } else if (state.activePcgFeature) {
+                    state.activePcgFeature = null;
+                    setActiveFeatureUi(null);
+                }
+            }
+
+            // Ghost AI update
+            if (state.isVersusAi && state.hasStarted) {
+                const ghostState = ghostRef.current.update(1/60, now);
+                setGhostUiState(ghostState);
+            }
+
+            // Telemetry continuous recording
+            academicTelemetry.recordFrame(state.depth, state.velocity, now);
 
             if ((state.mode === 'time' || timeLimit) && state.hasStarted) {
                 const prevSecond = Math.ceil(state.timeLeft);
@@ -1470,7 +1552,17 @@ export default function App() {
     }
   };
 
-  const startGame = (targetMode: 'dive' | 'time' | 'target', multiPlayers: number = 1, playerNames: string[] = [], useGolfTheme: boolean = false, forcedTargetDepth?: number, daily?: DailyConfig | null, ageRange: AgeRange = 'adults') => {
+  const startGame = (
+    targetMode: 'dive' | 'time' | 'target',
+    multiPlayers: number = 1,
+    playerNames: string[] = [],
+    useGolfTheme: boolean = false,
+    forcedTargetDepth?: number,
+    daily?: DailyConfig | null,
+    ageRange: AgeRange = 'adults',
+    isVersusAi: boolean = false,
+    isPcgCorridor: boolean = false
+  ) => {
     audio.init();
     audio.playClick();
     const state = gameState.current;
@@ -1489,6 +1581,19 @@ export default function App() {
     state.lastMilestoneIdx = -1;
     state.isNewRecord = false;
     state.hasStarted = false;
+    state.roundStartTime = performance.now();
+    state.isVersusAi = isVersusAi;
+    state.isPcgCorridor = isPcgCorridor;
+    state.activePcgFeature = null;
+
+    anticheatRef.current.reset();
+    academicTelemetry.resetSession();
+
+    if (isPcgCorridor) {
+        state.pcgFeatures = pcgRef.current.generateCorridor(600, Math.floor(Math.random() * 100000));
+    } else {
+        state.pcgFeatures = [];
+    }
 
     if (multiPlayers > 1) {
         state.multiplayer = { active: true, numPlayers: multiPlayers, currentPlayer: 1, playerNames: playerNames, scores: [], ageRange };
@@ -1501,6 +1606,13 @@ export default function App() {
     state.targetDepth = typeof forcedTargetDepth === 'number'
         ? forcedTargetDepth
         : Math.floor(Math.random() * 80) + 20;
+
+    if (isVersusAi) {
+        ghostRef.current.init(targetMode, state.targetDepth);
+        setGhostUiState(ghostRef.current.getState());
+    } else {
+        setGhostUiState(null);
+    }
 
     setUiMode(targetMode);
   };
@@ -1522,6 +1634,8 @@ export default function App() {
         state.playedMode === 'target' ? state.targetDepth : undefined,
         state.isDaily ? state.dailyConfig : null,
         state.multiplayer.ageRange,
+        state.isVersusAi,
+        state.isPcgCorridor
     );
   };
 
@@ -1543,10 +1657,14 @@ export default function App() {
   const onPointerDown = (e: React.PointerEvent) => {
     audio.init();
     const state = gameState.current;
-    if (state.mode === 'menu' || state.mode === 'gameover') return;
+    if (state.mode === 'menu' || state.mode === 'gameover' || state.mode === 'multi_transition' || state.mode === 'multi_results') return;
     if (state.isJammed) return;
 
     if ((state.mode === 'dive' || state.mode === 'target') && state.swipesLeft <= 0) return;
+
+    // ANTICHEAT: Verify single finger vector
+    const allowed = anticheatRef.current.handlePointerDown(e.pointerId, e.clientX, e.clientY);
+    if (!allowed) return;
 
     state.isDragging = true;
     state.lastY = e.clientY;
@@ -1556,8 +1674,21 @@ export default function App() {
   const onPointerMove = (e: React.PointerEvent) => {
     const state = gameState.current;
     if (!state.isDragging) return;
-    
+
     const now = performance.now();
+    // ANTICHEAT: Check contact timeout, superhuman jerk & scrubbing inversion
+    const acCheck = anticheatRef.current.handlePointerMove(e.pointerId, e.clientX, e.clientY, now);
+    if (!acCheck.valid) {
+        if (acCheck.forceRelease) {
+            state.isDragging = false;
+            state.velocity *= acCheck.dampedVelocityFactor;
+            if (state.mode === 'dive' || state.mode === 'target') {
+                state.swipesLeft--;
+            }
+        }
+        return;
+    }
+
     const dt = Math.max(now - state.lastTime, 1);
     const currentY = e.clientY;
     const dy = currentY - state.lastY; 
@@ -1574,8 +1705,9 @@ export default function App() {
     state.lastTime = now;
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
     const state = gameState.current;
+    anticheatRef.current.handlePointerUp(e.pointerId);
     if (state.isDragging) {
         state.isDragging = false;
         state.hasStarted = true;
@@ -1655,12 +1787,66 @@ export default function App() {
                               <span className="font-bold text-yellow-200">{gameState.current.targetDepth.toFixed(0)}cm</span>
                             </div>
                           )}
+                          {/* Anticheat status badge */}
+                          <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[10px] tracking-wider uppercase border transition-all ${
+                              anticheatAlert 
+                                ? 'bg-red-950/80 border-red-500 text-red-300 animate-bounce' 
+                                : 'bg-cyan-950/40 border-cyan-500/30 text-cyan-400/80'
+                          }`}>
+                              <Shield className="w-3 h-3 text-cyan-400" />
+                              <span>{anticheatAlert || 'SINGLE TOUCH LOCKED'}</span>
+                          </div>
                       </div>
-                      <div className="timer-box">
-                          <div ref={timerLabelRef} className="timer-label">{uiMode === 'time' ? t('hudPulse') : uiMode === 'target' ? t('hudAttempts') : t('hudRemaining')}</div>
-                          <div ref={timeRef} className="timer-val">...</div>
+
+                      <div className="flex items-center gap-2">
+                          <button
+                              onClick={() => setShowTfmDefense(true)}
+                              className="px-2.5 py-1.5 rounded-lg bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-300 font-mono text-[10px] tracking-wider flex items-center gap-1 transition-colors"
+                              title="TFM Academic Defense & Telemetry"
+                          >
+                              <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+                              <span className="hidden sm:inline">TFM DEFENSE</span>
+                          </button>
+                          <div className="timer-box">
+                              <div ref={timerLabelRef} className="timer-label">{uiMode === 'time' ? t('hudPulse') : uiMode === 'target' ? t('hudAttempts') : t('hudRemaining')}</div>
+                              <div ref={timeRef} className="timer-val">...</div>
+                          </div>
                       </div>
                   </div>
+
+                  {/* PCG Terrain Anomaly Banner */}
+                  {activeFeatureUi && (
+                      <div className="w-full flex justify-center mt-2 pointer-events-none">
+                          <div 
+                              className="px-4 py-1.5 rounded-full font-mono text-xs font-bold tracking-widest uppercase border backdrop-blur-md shadow-lg animate-pulse"
+                              style={{ 
+                                  backgroundColor: 'rgba(0,0,0,0.7)', 
+                                  borderColor: activeFeatureUi.color,
+                                  color: activeFeatureUi.color,
+                                  boxShadow: `0 0 15px ${activeFeatureUi.color}40`
+                              }}
+                          >
+                              {activeFeatureUi.label}
+                          </div>
+                      </div>
+                  )}
+
+                  {/* Rival Ghost HUD Bar in Versus AI */}
+                  {gameState.current.isVersusAi && ghostUiState && (
+                      <div className="w-full flex justify-center mt-1 pointer-events-none">
+                          <div className="px-3 py-1 rounded-lg bg-purple-950/60 border border-purple-500/40 font-mono text-[11px] text-purple-300 flex items-center gap-2">
+                              <Bot className="w-3.5 h-3.5 text-purple-400" />
+                              <span>RIVAL GHOST:</span>
+                              <span className="font-bold text-white">{ghostUiState.depth}cm</span>
+                              <span className="text-purple-400/60">·</span>
+                              <span className="text-emerald-400">{ghostUiState.accuracy}%</span>
+                              <span className="text-purple-400/60">·</span>
+                              <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-900/60 text-purple-200">
+                                  {ghostUiState.currentAction}
+                              </span>
+                          </div>
+                      </div>
+                  )}
 
                   <div className="flex-1 flex items-center justify-center relative">
                        <div ref={jamOverlayRef} className="absolute flex flex-col items-center opacity-0 transition-opacity duration-300 z-20">
@@ -1717,6 +1903,7 @@ export default function App() {
                   hsTarget={gameState.current.highScoreTarget}
                   onLeaderboard={() => setShowLeaderboard(true)}
                   onHowTo={() => setShowHowTo(true)}
+                  onOpenTfmDefense={() => setShowTfmDefense(true)}
                   lang={lang}
                   setLang={setLang}
                   showUpdateBanner={showUpdateBanner}
@@ -1760,6 +1947,14 @@ export default function App() {
           )}
       </AnimatePresence>
 
+      <AcademicDefenseModal
+          isOpen={showTfmDefense}
+          onClose={() => setShowTfmDefense(false)}
+          ddaState={ddaRef.current.getState()}
+          anticheatStatus={anticheatRef.current.getStatus()}
+          onResetDDA={() => ddaRef.current.reset()}
+      />
+
       <AnimatePresence>
           {flashMilestone && (
               <motion.div
@@ -1793,18 +1988,19 @@ export default function App() {
 }
 
 interface MenuOverlayProps {
-    onStart: (m: 'dive'|'time'|'target', multiPlayers?: number, playerNames?: string[], useGolfTheme?: boolean, forcedTargetDepth?: number, daily?: DailyConfig | null, ageRange?: AgeRange)=>void;
+    onStart: (m: 'dive'|'time'|'target', multiPlayers?: number, playerNames?: string[], useGolfTheme?: boolean, forcedTargetDepth?: number, daily?: DailyConfig | null, ageRange?: AgeRange, isVersusAi?: boolean, isPcgCorridor?: boolean)=>void;
     onDaily: ()=>void;
     onDailyShare: ()=>void;
     hsDive: number; hsTime: number; hsTarget: number;
     onLeaderboard: ()=>void;
     onHowTo: ()=>void;
+    onOpenTfmDefense?: ()=>void;
     lang: Language;
     setLang: React.Dispatch<React.SetStateAction<Language>>;
     showUpdateBanner: boolean;
     setShowUpdateBanner: React.Dispatch<React.SetStateAction<boolean>>;
 }
-const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShare, hsDive, hsTime, hsTarget, onLeaderboard, onHowTo, lang, setLang, showUpdateBanner, setShowUpdateBanner }) => {
+const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShare, hsDive, hsTime, hsTarget, onLeaderboard, onHowTo, onOpenTfmDefense, lang, setLang, showUpdateBanner, setShowUpdateBanner }) => {
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
   const [showPartyConfig, setShowPartyConfig] = useState<'dive'|'time'|'target'|null>(null);
   const dailyCfg = getDailyConfig();
@@ -1998,6 +2194,14 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                              <div className="h-full bg-yellow-400" style={{ width: `${levelInfo.progress}%` }} />
                          </div>
                      </div>
+                     <button
+                        onClick={onOpenTfmDefense}
+                        className="px-2.5 py-1.5 text-[10px] sm:text-xs font-mono font-bold border border-cyan-500/60 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 rounded-lg flex items-center gap-1.5 transition-all shadow-[0_0_12px_rgba(0,245,255,0.2)]"
+                        title="TFM Academic Defense & Telemetry"
+                     >
+                        <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>{t('tfmDefenseBtn')}</span>
+                     </button>
                      <button onClick={onLeaderboard} className="px-3 py-1.5 text-[10px] sm:text-xs font-mono border border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 rounded transition-colors">
                          {t('rankingsBtn')}
                      </button>
@@ -2081,7 +2285,7 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                     </div>
                  </div>
 
-                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 w-full">
+                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 w-full">
                       {/* Mode: SINGLE FLICK */}
                    <button 
                        onClick={() => setShowPartyConfig('dive')}
@@ -2132,6 +2336,46 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                            <div className="flex items-center gap-2 text-[10px] text-yellow-500 font-mono">
                                <Trophy className="w-2.5 h-2.5 opacity-60" />
                                {Math.floor(hsTarget)}%
+                           </div>
+                       </div>
+                   </button>
+
+                   {/* Mode: VERSUS GHOST AI */}
+                   <button 
+                       onClick={() => onStart('target', 1, [], true, undefined, null, 'adults', true, false)}
+                       className="group relative flex flex-row items-center gap-4 p-4 bg-purple-950/30 border border-purple-500/30 hover:border-purple-400 rounded-2xl transition-all hover:translate-y-[-2px] hover:shadow-[0_0_20px_rgba(168,85,247,0.25)] overflow-hidden text-left"
+                   >
+                       <div className="absolute top-0 left-0 w-1 h-full bg-purple-400 scale-y-0 group-hover:scale-y-100 transition-transform duration-500" />
+                       <div className="p-2 rounded-lg bg-purple-500/10 border border-purple-500/30 group-hover:bg-purple-500/20 transition-colors shrink-0">
+                           <Bot className="w-5 h-5 text-purple-400" />
+                       </div>
+                       <div className="flex-1 min-w-0">
+                           <div className="flex items-center gap-2">
+                               <h2 className="text-base font-black italic tracking-tighter group-hover:text-purple-300 transition-colors uppercase leading-none mb-1">{t('versusAi')}</h2>
+                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 font-mono">0 TOKENS</span>
+                           </div>
+                           <div className="text-[10px] text-purple-300/80 font-mono">
+                               Bio-Delay 220ms · Gaussian Model
+                           </div>
+                       </div>
+                   </button>
+
+                   {/* Mode: PROCEDURAL RUN (PCG) */}
+                   <button 
+                       onClick={() => onStart('dive', 1, [], false, undefined, null, 'adults', false, true)}
+                       className="group relative flex flex-row items-center gap-4 p-4 bg-emerald-950/20 border border-emerald-500/30 hover:border-emerald-400 rounded-2xl transition-all hover:translate-y-[-2px] hover:shadow-[0_0_20px_rgba(16,185,129,0.25)] overflow-hidden text-left"
+                   >
+                       <div className="absolute top-0 left-0 w-1 h-full bg-emerald-400 scale-y-0 group-hover:scale-y-100 transition-transform duration-500" />
+                       <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 group-hover:bg-emerald-500/20 transition-colors shrink-0">
+                           <Compass className="w-5 h-5 text-emerald-400" />
+                       </div>
+                       <div className="flex-1 min-w-0">
+                           <div className="flex items-center gap-2">
+                               <h2 className="text-base font-black italic tracking-tighter group-hover:text-emerald-300 transition-colors uppercase leading-none mb-1">{t('pcgCorridor')}</h2>
+                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono">PCG SEED</span>
+                           </div>
+                           <div className="text-[10px] text-emerald-300/80 font-mono">
+                               Boost Pads, Gravel & Wind Anomaly
                            </div>
                        </div>
                    </button>
