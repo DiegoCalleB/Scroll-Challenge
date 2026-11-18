@@ -10,7 +10,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { InAppReview } from '@capacitor-community/in-app-review';
-import { Shovel, Bone, ThumbsUp, Eye, Shield, Flame, Crown, Zap, Timer, Target as TargetIcon, Trophy, Volume2, VolumeX, Cpu, Bot, Compass, ShieldAlert } from 'lucide-react';
+import { Shovel, Bone, ThumbsUp, Eye, Shield, Flame, Crown, Zap, Timer, Target as TargetIcon, Trophy, Volume2, VolumeX, Cpu, Bot, Compass, ShieldAlert, Share2 } from 'lucide-react';
 import { audio } from './audio';
 import { AnticheatEngine, AnticheatStatus } from './physics/anticheatEngine';
 import { DDAEngine, DDAState } from './ai/ddaEngine';
@@ -18,6 +18,7 @@ import { GhostEngine, GhostState } from './ai/ghostEngine';
 import { PCGEngine, TerrainFeature } from './ai/pcgEngine';
 import { academicTelemetry } from './telemetry/academicMetrics';
 import { AcademicDefenseModal } from './components/AcademicDefenseModal';
+import { ViralShareModal } from './components/ViralShareModal';
 
 const TRANSLATIONS = {
   en: {
@@ -427,7 +428,7 @@ function openErrorReport(): void {
         : 'No error details recorded.';
     const ua = errors[0]?.userAgent || navigator.userAgent;
     window.open(
-        `mailto:diego.delacalleb@gmail.com?subject=Scroll%20Challenge%20v1.1.0%20Error%20Report&body=${encodeURIComponent(`Device: ${ua}\n\n---\n\n${body}`)}`,
+        `mailto:diego.delacalleb@gmail.com?subject=Scroll%20Challenge%20v1.2.0%20Error%20Report&body=${encodeURIComponent(`Device: ${ua}\n\n---\n\n${body}`)}`,
         '_blank'
     );
 }
@@ -721,6 +722,7 @@ export default function App() {
   const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(DEFAULT_FLAGS);
   const [showUpdateBanner, setShowUpdateBanner] = useState(false);
   const [showTfmDefense, setShowTfmDefense] = useState(false);
+  const [showViralShare, setShowViralShare] = useState(false);
   const [anticheatAlert, setAnticheatAlert] = useState<string | null>(null);
 
   const anticheatRef = useRef<AnticheatEngine>(new AnticheatEngine((violation) => {
@@ -1201,6 +1203,55 @@ export default function App() {
                         ctx.textBaseline = 'middle';
                     }
 
+                    // Live Rival Ghost AI ball in Versus AI mode
+                    if (state.isVersusAi) {
+                        const gState = ghostRef.current.getState();
+                        const ghostX = cw / 2 - 28;
+                        const rawY = ballY + (gState.depth - state.depth) * pixelsPerUnit;
+                        const ghostColor = '#c084fc';
+                        const offsetDepth = gState.depth - state.depth;
+                        const onScreen = rawY > -30 && rawY < ch + 30;
+                        if (onScreen) {
+                            ctx.fillStyle = 'rgba(168,85,247,0.25)';
+                            ctx.beginPath();
+                            ctx.arc(ghostX, rawY, 16, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.fillStyle = ghostColor;
+                            ctx.beginPath();
+                            ctx.arc(ghostX, rawY, 10, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.strokeStyle = '#ffffff';
+                            ctx.lineWidth = 2;
+                            ctx.stroke();
+                            ctx.fillStyle = '#e9d5ff';
+                            ctx.font = 'bold 11px monospace';
+                            ctx.textAlign = 'right';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(`👻 IA (${gState.depth.toFixed(1)}cm)`, ghostX - 16, rawY);
+                        } else {
+                            const isAhead = rawY > ch + 30;
+                            const edgeY = isAhead ? ch - 40 : 40;
+                            ctx.fillStyle = ghostColor;
+                            ctx.beginPath();
+                            ctx.arc(ghostX, edgeY, 8, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.strokeStyle = ghostColor;
+                            ctx.lineWidth = 2;
+                            ctx.beginPath();
+                            const arrowDir = isAhead ? 1 : -1;
+                            ctx.moveTo(ghostX - 5, edgeY + arrowDir * 14);
+                            ctx.lineTo(ghostX, edgeY + arrowDir * 22);
+                            ctx.lineTo(ghostX + 5, edgeY + arrowDir * 14);
+                            ctx.stroke();
+                            ctx.fillStyle = '#e9d5ff';
+                            ctx.font = 'bold 11px monospace';
+                            ctx.textAlign = 'right';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(`👻 IA ${offsetDepth > 0 ? '+' : ''}${offsetDepth.toFixed(1)}cm`, ghostX - 14, edgeY);
+                        }
+                        ctx.textAlign = 'left';
+                    }
+
                     // draw ball
                     ctx.fillStyle = 'white';
                     ctx.beginPath();
@@ -1434,7 +1485,12 @@ export default function App() {
                 }
             }
 
-            if ((state.mode === 'dive' || state.mode === 'target') && state.swipesLeft <= 0 && state.velocity === 0 && !state.isDragging) {
+            const overshotTarget = state.mode === 'target' && parseFloat(state.depth.toFixed(1)) > parseFloat(state.targetDepth.toFixed(1));
+            if (overshotTarget) {
+                state.swipesLeft = 0;
+            }
+
+            if ((state.mode === 'dive' || state.mode === 'target') && (state.swipesLeft <= 0 || overshotTarget) && state.velocity === 0 && !state.isDragging) {
                 triggerGameOver();
             }
 
@@ -1833,17 +1889,21 @@ export default function App() {
 
                   {/* Rival Ghost HUD Bar in Versus AI */}
                   {gameState.current.isVersusAi && ghostUiState && (
-                      <div className="w-full flex justify-center mt-1 pointer-events-none">
-                          <div className="px-3 py-1 rounded-lg bg-purple-950/60 border border-purple-500/40 font-mono text-[11px] text-purple-300 flex items-center gap-2">
-                              <Bot className="w-3.5 h-3.5 text-purple-400" />
-                              <span>RIVAL GHOST:</span>
-                              <span className="font-bold text-white">{ghostUiState.depth}cm</span>
-                              <span className="text-purple-400/60">·</span>
-                              <span className="text-emerald-400">{ghostUiState.accuracy}%</span>
-                              <span className="text-purple-400/60">·</span>
-                              <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-900/60 text-purple-200">
-                                  {ghostUiState.currentAction}
-                              </span>
+                      <div className="w-full flex justify-center mt-2 pointer-events-none px-4">
+                          <div className="px-4 py-2 rounded-xl bg-purple-950/80 border border-purple-500/60 font-mono text-xs text-purple-200 flex items-center gap-3 shadow-[0_0_20px_rgba(168,85,247,0.3)] backdrop-blur-md">
+                              <Bot className="w-4 h-4 text-purple-400 animate-pulse" />
+                              <div className="flex flex-col">
+                                  <span className="text-[9px] text-purple-400 uppercase tracking-widest">
+                                      {lang === 'es' ? `DUELO EN VIVO · META: ${gameState.current.targetDepth.toFixed(1)}cm` : `LIVE DUEL · TARGET: ${gameState.current.targetDepth.toFixed(1)}cm`}
+                                  </span>
+                                  <div className="flex items-center gap-2 mt-0.5">
+                                      <span className="text-white font-bold">👻 IA: {ghostUiState.depth.toFixed(1)}cm ({ghostUiState.accuracy}%)</span>
+                                      <span className="text-purple-400/60">·</span>
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-900/80 text-purple-200">
+                                          {lang === 'es' ? `Tiros IA: ${ghostUiState.swipesLeft}` : `AI Shots: ${ghostUiState.swipesLeft}`}
+                                      </span>
+                                  </div>
+                              </div>
                           </div>
                       </div>
                   )}
@@ -1904,6 +1964,7 @@ export default function App() {
                   onLeaderboard={() => setShowLeaderboard(true)}
                   onHowTo={() => setShowHowTo(true)}
                   onOpenTfmDefense={() => setShowTfmDefense(true)}
+                  onOpenViralShare={() => setShowViralShare(true)}
                   lang={lang}
                   setLang={setLang}
                   showUpdateBanner={showUpdateBanner}
@@ -1943,7 +2004,7 @@ export default function App() {
               />
           )}
           {uiMode === 'gameover' && (
-              <GameOverOverlay mode={gameState.current.playedMode as any} depth={gameState.current.depth} targetDepth={gameState.current.targetDepth} onRestart={() => setUiMode('menu')} onRetry={retryGame} lang={lang} isNewRecord={gameState.current.isNewRecord} golfMode={gameState.current.targetGolfMode} dailyConfig={gameState.current.isDaily ? gameState.current.dailyConfig : null} />
+              <GameOverOverlay mode={gameState.current.playedMode as any} depth={gameState.current.depth} targetDepth={gameState.current.targetDepth} onRestart={() => setUiMode('menu')} onRetry={retryGame} lang={lang} isNewRecord={gameState.current.isNewRecord} golfMode={gameState.current.targetGolfMode} dailyConfig={gameState.current.isDaily ? gameState.current.dailyConfig : null} ghostState={gameState.current.isVersusAi ? ghostRef.current.getState() : null} />
           )}
       </AnimatePresence>
 
@@ -1955,33 +2016,17 @@ export default function App() {
           onResetDDA={() => ddaRef.current.reset()}
       />
 
-      <AnimatePresence>
-          {flashMilestone && (
-              <motion.div
-                  key="milestone"
-                  initial={{ filter: 'blur(20px)', opacity: 0, scale: 0.8 }}
-                  animate={{ filter: 'blur(0px)', opacity: 1, scale: 1 }}
-                  exit={{ filter: 'blur(10px)', opacity: 0, scale: 1.2 }}
-                  className="milestone-container"
-              >
-                  <div className="depth-marker">{flashMilestone.depth.toFixed(1)}cm</div>
-                  <div className="milestone-card">
-                      <div className="flex items-center justify-center p-2 sm:p-4 bg-white/5 rounded-xl border border-white/10 mb-4 h-16 sm:h-24 text-cyan-400">
-                          {flashMilestone.icon ? (
-                              <flashMilestone.icon strokeWidth={1.5} className="w-10 h-10 sm:w-16 sm:h-16 drop-shadow-[0_0_10px_rgba(34,211,238,0.8)]" />
-                          ) : (
-                              <div className="text-3xl sm:text-4xl">🏆</div>
-                          )}
-                      </div>
-                      <div className="milestone-info">
-                          <div style={{ color: 'var(--accent-cyan)', fontSize: '10px', textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '1px' }}>{t('milestoneUnlocked')}</div>
-                          <h3>{flashMilestone.name}</h3>
-                          <p>{flashMilestone.desc}</p>
-                      </div>
-                  </div>
-              </motion.div>
-          )}
-      </AnimatePresence>
+      {showViralShare && (
+          <ViralShareModal
+              score={gameState.current.mode === 'target' ? (gameState.current.depth >= gameState.current.targetDepth ? 100 : (gameState.current.depth / gameState.current.targetDepth) * 100) : gameState.current.depth}
+              mode={gameState.current.playedMode}
+              isNewRecord={gameState.current.isNewRecord}
+              lang={lang}
+              onClose={() => setShowViralShare(false)}
+          />
+      )}
+
+      
 
     </div>
   );
@@ -1995,12 +2040,13 @@ interface MenuOverlayProps {
     onLeaderboard: ()=>void;
     onHowTo: ()=>void;
     onOpenTfmDefense?: ()=>void;
+    onOpenViralShare?: ()=>void;
     lang: Language;
     setLang: React.Dispatch<React.SetStateAction<Language>>;
     showUpdateBanner: boolean;
     setShowUpdateBanner: React.Dispatch<React.SetStateAction<boolean>>;
 }
-const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShare, hsDive, hsTime, hsTarget, onLeaderboard, onHowTo, onOpenTfmDefense, lang, setLang, showUpdateBanner, setShowUpdateBanner }) => {
+const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShare, hsDive, hsTime, hsTarget, onLeaderboard, onHowTo, onOpenTfmDefense, onOpenViralShare, lang, setLang, showUpdateBanner, setShowUpdateBanner }) => {
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
   const [showPartyConfig, setShowPartyConfig] = useState<'dive'|'time'|'target'|null>(null);
   const dailyCfg = getDailyConfig();
@@ -2339,46 +2385,6 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
                            </div>
                        </div>
                    </button>
-
-                   {/* Mode: VERSUS GHOST AI */}
-                   <button 
-                       onClick={() => onStart('target', 1, [], true, undefined, null, 'adults', true, false)}
-                       className="group relative flex flex-row items-center gap-4 p-4 bg-purple-950/30 border border-purple-500/30 hover:border-purple-400 rounded-2xl transition-all hover:translate-y-[-2px] hover:shadow-[0_0_20px_rgba(168,85,247,0.25)] overflow-hidden text-left"
-                   >
-                       <div className="absolute top-0 left-0 w-1 h-full bg-purple-400 scale-y-0 group-hover:scale-y-100 transition-transform duration-500" />
-                       <div className="p-2 rounded-lg bg-purple-500/10 border border-purple-500/30 group-hover:bg-purple-500/20 transition-colors shrink-0">
-                           <Bot className="w-5 h-5 text-purple-400" />
-                       </div>
-                       <div className="flex-1 min-w-0">
-                           <div className="flex items-center gap-2">
-                               <h2 className="text-base font-black italic tracking-tighter group-hover:text-purple-300 transition-colors uppercase leading-none mb-1">{t('versusAi')}</h2>
-                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 font-mono">0 TOKENS</span>
-                           </div>
-                           <div className="text-[10px] text-purple-300/80 font-mono">
-                               Bio-Delay 220ms · Gaussian Model
-                           </div>
-                       </div>
-                   </button>
-
-                   {/* Mode: PROCEDURAL RUN (PCG) */}
-                   <button 
-                       onClick={() => onStart('dive', 1, [], false, undefined, null, 'adults', false, true)}
-                       className="group relative flex flex-row items-center gap-4 p-4 bg-emerald-950/20 border border-emerald-500/30 hover:border-emerald-400 rounded-2xl transition-all hover:translate-y-[-2px] hover:shadow-[0_0_20px_rgba(16,185,129,0.25)] overflow-hidden text-left"
-                   >
-                       <div className="absolute top-0 left-0 w-1 h-full bg-emerald-400 scale-y-0 group-hover:scale-y-100 transition-transform duration-500" />
-                       <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 group-hover:bg-emerald-500/20 transition-colors shrink-0">
-                           <Compass className="w-5 h-5 text-emerald-400" />
-                       </div>
-                       <div className="flex-1 min-w-0">
-                           <div className="flex items-center gap-2">
-                               <h2 className="text-base font-black italic tracking-tighter group-hover:text-emerald-300 transition-colors uppercase leading-none mb-1">{t('pcgCorridor')}</h2>
-                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono">PCG SEED</span>
-                           </div>
-                           <div className="text-[10px] text-emerald-300/80 font-mono">
-                               Boost Pads, Gravel & Wind Anomaly
-                           </div>
-                       </div>
-                   </button>
                  </div>
 
                  {/* Invite a friend */}
@@ -2404,7 +2410,7 @@ const MenuOverlay: React.FC<MenuOverlayProps> = ({ onStart, onDaily, onDailyShar
   );
 };
 
-function GameOverOverlay({ mode, depth, targetDepth, onRestart, onRetry, lang, isNewRecord, golfMode, dailyConfig }: { mode: Mode, depth: number, targetDepth: number, onRestart: ()=>void, onRetry: ()=>void, lang: Language, isNewRecord: boolean, golfMode?: boolean, dailyConfig?: DailyConfig | null }) {
+function GameOverOverlay({ mode, depth, targetDepth, onRestart, onRetry, lang, isNewRecord, golfMode, dailyConfig, ghostState }: { mode: Mode, depth: number, targetDepth: number, onRestart: ()=>void, onRetry: ()=>void, lang: Language, isNewRecord: boolean, golfMode?: boolean, dailyConfig?: DailyConfig | null, ghostState?: GhostState | null }) {
   const t = (k: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][k] || k;
 
   const rd = parseFloat(depth.toFixed(1));
@@ -2495,7 +2501,20 @@ function GameOverOverlay({ mode, depth, targetDepth, onRestart, onRetry, lang, i
                              <span className="text-white/50 tracking-widest">{t('reachedLabel')}</span>
                              <span className="text-white font-bold">{depth.toFixed(1)}cm</span>
                          </div>
+                         {ghostState && (
+                             <div className="flex justify-between items-center font-mono text-sm pt-2 border-t border-purple-500/30">
+                                 <span className="text-purple-300 tracking-widest">👻 RIVAL IA</span>
+                                 <span className="text-purple-300 font-bold">{ghostState.depth.toFixed(1)}cm ({ghostState.accuracy}%)</span>
+                             </div>
+                         )}
                      </div>
+                     {ghostState && (
+                         <div className={`w-full py-2 px-3 mb-3 rounded-xl font-black italic tracking-widest text-sm border ${accuracyScore >= ghostState.accuracy ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' : 'bg-purple-500/20 border-purple-500/50 text-purple-300'}`}>
+                             {accuracyScore >= ghostState.accuracy
+                                 ? (lang === 'es' ? '🏆 ¡HAS GANADO A LA IA FANTASMA!' : '🏆 YOU BEAT THE GHOST AI!')
+                                 : (lang === 'es' ? '🤖 LA IA FANTASMA TE HA GANADO' : '🤖 GHOST AI WON THIS DUEL')}
+                         </div>
+                     )}
                      
                      <div className="text-yellow-400/80 tracking-widest font-mono text-sm mb-2 uppercase font-bold">{t('accuracyLabel')}</div>
                      <div className={`text-7xl sm:text-8xl font-black tracking-tighter ${golfMode && accuracyScore < TARGET_HIT_THRESHOLD ? 'text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] border-red-500/30' : golfMode ? 'text-green-400 drop-shadow-[0_0_20px_rgba(74,222,128,0.8)] border-green-400/30' : 'text-yellow-400 drop-shadow-[0_0_20px_rgba(253,224,71,0.8)] border-yellow-400/30'} mb-2 bg-black/60 px-8 py-4 rounded-2xl border`}>
