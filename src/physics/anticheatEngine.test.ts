@@ -48,7 +48,7 @@ describe('AnticheatEngine — puntero único', () => {
   });
 });
 
-describe('AnticheatEngine — ventana balística de 500 ms', () => {
+describe('AnticheatEngine — ventana balística de 480 ms', () => {
   it('un movimiento hacia arriba dentro de la ventana es válido con factor 1.0', () => {
     const e = new AnticheatEngine();
     e.handlePointerDown(1, 100, 500, 1000);
@@ -58,17 +58,17 @@ describe('AnticheatEngine — ventana balística de 500 ms', () => {
     expect(r.dampedVelocityFactor).toBe(1.0);
   });
 
-  it('borde exacto: 500 ms de contacto todavía es válido', () => {
+  it('borde exacto: 480 ms de contacto todavía es válido', () => {
     const e = new AnticheatEngine();
     e.handlePointerDown(1, 100, 500, 1000);
-    const r = e.handlePointerMove(1, 100, 420, 1500);
+    const r = e.handlePointerMove(1, 100, 420, 1480);
     expect(r.valid).toBe(true);
   });
 
-  it('501 ms de contacto es DRAG_TIMEOUT: fuerza soltar, factor 0.1 y -2 de confianza', () => {
+  it('481 ms de contacto es DRAG_TIMEOUT: fuerza soltar, factor 0.1 y -2 de confianza', () => {
     const e = new AnticheatEngine();
     e.handlePointerDown(1, 100, 500, 1000);
-    const r = e.handlePointerMove(1, 100, 420, 1501);
+    const r = e.handlePointerMove(1, 100, 420, 1481);
     expect(r.valid).toBe(false);
     expect(r.forceRelease).toBe(true);
     expect(r.dampedVelocityFactor).toBe(0.1);
@@ -80,33 +80,58 @@ describe('AnticheatEngine — ventana balística de 500 ms', () => {
 });
 
 describe('AnticheatEngine — inversión de dirección', () => {
-  it('bajar más de 2 px sin soltar es DIRECTION_INVERSION y fuerza soltar', () => {
+  // Especificación nueva (versión del ZIP de AI Studio, 2026-12-27): la
+  // referencia es el PICO del gesto (minY, el punto más alto alcanzado),
+  // no el último punto. Hay violación solo si (a) tras subir más de 8 px
+  // se baja más de 12 px desde el pico — el jitter capacitivo de ≤12 px
+  // al tocar/soltar se tolera — o (b) se baja más de 18 px desde el inicio
+  // sin haber levantado el dedo.
+  it('bajar hasta 12 px desde el pico tras subir es jitter permitido', () => {
+    const e = new AnticheatEngine();
+    e.handlePointerDown(1, 100, 500, 1000);
+    e.handlePointerMove(1, 100, 400, 1100); // peak at 400, travel 100
+    const r = e.handlePointerMove(1, 100, 412, 1150); // 12 px below the peak
+    expect(r.valid).toBe(true);
+    expect(e.getStatus().violationCount).toBe(0);
+  });
+
+  it('bajar 13 px desde el pico tras subir más de 8 px es DIRECTION_INVERSION y fuerza soltar', () => {
     const e = new AnticheatEngine();
     e.handlePointerDown(1, 100, 500, 1000);
     e.handlePointerMove(1, 100, 400, 1100);
-    const r = e.handlePointerMove(1, 100, 403, 1150); // dy = +3 vs last point
+    const r = e.handlePointerMove(1, 100, 413, 1150); // 13 px below the peak
     expect(r.valid).toBe(false);
     expect(r.forceRelease).toBe(true);
     expect(r.dampedVelocityFactor).toBe(0.05);
     expect(e.getStatus().lastViolation?.type).toBe('DIRECTION_INVERSION');
   });
 
-  it('borde exacto: bajar justo 2 px no es violación', () => {
+  it('la referencia es el pico, no el último punto: recuperar 5 px no perdona bajar 13 desde el pico', () => {
     const e = new AnticheatEngine();
     e.handlePointerDown(1, 100, 500, 1000);
-    e.handlePointerMove(1, 100, 400, 1100);
-    const r = e.handlePointerMove(1, 100, 402, 1150); // dy = +2, rule is dy > 2
-    expect(r.valid).toBe(true);
-    expect(e.getStatus().violationCount).toBe(0);
-  });
-
-  it('la comparación es contra el último punto, no contra el inicio del gesto', () => {
-    const e = new AnticheatEngine();
-    e.handlePointerDown(1, 100, 500, 1000);
-    e.handlePointerMove(1, 100, 300, 1100); // far above start
-    const r = e.handlePointerMove(1, 100, 303, 1150); // still above start, but +3 vs last
+    e.handlePointerMove(1, 100, 400, 1100); // peak 400
+    e.handlePointerMove(1, 100, 410, 1120); // 10 below peak: allowed
+    e.handlePointerMove(1, 100, 405, 1140); // back up 5
+    const r = e.handlePointerMove(1, 100, 413, 1160); // only +8 vs last point, but 13 below peak
     expect(r.valid).toBe(false);
     expect(e.getStatus().lastViolation?.type).toBe('DIRECTION_INVERSION');
+  });
+
+  it('bajar más de 18 px desde el inicio sin haber subido también es DIRECTION_INVERSION', () => {
+    const e = new AnticheatEngine();
+    e.handlePointerDown(1, 100, 500, 1000);
+    const r = e.handlePointerMove(1, 100, 519, 1100); // 19 px below start, no upward travel
+    expect(r.valid).toBe(false);
+    expect(r.forceRelease).toBe(true);
+    expect(e.getStatus().lastViolation?.type).toBe('DIRECTION_INVERSION');
+  });
+
+  it('borde exacto: bajar justo 18 px desde el inicio no es violación', () => {
+    const e = new AnticheatEngine();
+    e.handlePointerDown(1, 100, 500, 1000);
+    const r = e.handlePointerMove(1, 100, 518, 1100); // rule is > 18
+    expect(r.valid).toBe(true);
+    expect(e.getStatus().violationCount).toBe(0);
   });
 });
 
