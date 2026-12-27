@@ -3,12 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  * 
  * Anticheat & Biometric Kinetic Verification Engine
- * Developed for Master's Thesis (TFM): Video Game Development with AI.
  * 
- * Enforces strict ballistic mechanics:
- * 1. No slow continuous dragging or holding finger on screen indefinitely (Max contact 500ms).
- * 2. No moving down (reversing direction) without lifting the finger first.
- * 3. Multitouch blocking.
+ * Enforces strict ballistic mechanics without false positives on real touchscreens:
+ * 1. Single-finger lock (blocks multitouch speed boosting).
+ * 2. No slow continuous dragging or holding finger on screen (Max contact 480ms).
+ * 3. No reversing direction (going back down) without lifting the finger first.
  */
 
 export interface SwipePoint {
@@ -37,10 +36,12 @@ export class AnticheatEngine {
     private activePointerId: number | null = null;
     private touchStartTime: number = 0;
     private touchStartPos: { x: number; y: number } = { x: 0, y: 0 };
+    private minY: number = 0; // Highest point reached on screen (smaller Y = further up)
+    private maxUpwardTravel: number = 0;
     private trajectory: SwipePoint[] = [];
     private violations: AnticheatViolation[] = [];
     private trustScore: number = 100;
-    private maxAllowedContactMs: number = 500; // Strict ballistic flick window (max 0.5s contact)
+    private maxAllowedContactMs: number = 480; // Strict ballistic flick window
     private onViolationCallback?: (violation: AnticheatViolation) => void;
 
     constructor(onViolation?: (violation: AnticheatViolation) => void) {
@@ -61,6 +62,8 @@ export class AnticheatEngine {
         this.activePointerId = pointerId;
         this.touchStartTime = time;
         this.touchStartPos = { x, y };
+        this.minY = y;
+        this.maxUpwardTravel = 0;
         this.trajectory = [{ x, y, time }];
         return true;
     }
@@ -77,7 +80,7 @@ export class AnticheatEngine {
 
         const contactDuration = time - this.touchStartTime;
 
-        // 1. NO SLOW CONTINUOUS DRAGGING: Force release if contact exceeds 500ms
+        // 1. NO SLOW CONTINUOUS DRAGGING: Force release if contact exceeds 480ms
         if (contactDuration > this.maxAllowedContactMs) {
             this.recordViolation({
                 type: 'DRAG_TIMEOUT',
@@ -88,26 +91,34 @@ export class AnticheatEngine {
             return { valid: false, forceRelease: true, dampedVelocityFactor: 0.1, message: 'LIFT FINGER' };
         }
 
+        // Track highest upward position reached during this touch
+        if (y < this.minY) {
+            this.minY = y;
+            this.maxUpwardTravel = Math.max(this.maxUpwardTravel, this.touchStartPos.y - this.minY);
+        }
+
         // 2. NO GOING DOWN (REVERSING DIRECTION) WITHOUT LIFTING:
-        const lastPoint = this.trajectory[this.trajectory.length - 1];
-        if (lastPoint) {
-            const dy = y - lastPoint.y; // positive dy is downward movement on screen
-            // If moving downwards while swiping upwards
-            if (dy > 2) {
-                this.recordViolation({
-                    type: 'DIRECTION_INVERSION',
-                    timestamp: time,
-                    severity: 'warning',
-                    message: 'Cannot move down without lifting finger!'
-                });
-                return { valid: false, forceRelease: true, dampedVelocityFactor: 0.05, message: 'NO GOING DOWN' };
-            }
+        // Allow tiny capacitive touch jitter (<12px) on touch-down/release, but immediately block real downward reversal
+        const downwardFromPeak = y - this.minY;
+        const downwardFromStart = y - this.touchStartPos.y;
+        if ((this.maxUpwardTravel > 8 && downwardFromPeak > 12) || downwardFromStart > 18) {
+            this.recordViolation({
+                type: 'DIRECTION_INVERSION',
+                timestamp: time,
+                severity: 'warning',
+                message: 'Cannot move down without lifting finger!'
+            });
+            return { valid: false, forceRelease: true, dampedVelocityFactor: 0.05, message: 'NO GOING DOWN' };
         }
 
         this.trajectory.push({ x, y, time });
         if (this.trajectory.length > 30) this.trajectory.shift();
 
         return { valid: true, forceRelease: false, dampedVelocityFactor: 1.0 };
+    }
+
+    public getMaxUpwardTravel(): number {
+        return this.maxUpwardTravel;
     }
 
     public handlePointerUp(pointerId: number): void {
@@ -120,6 +131,7 @@ export class AnticheatEngine {
     public reset(): void {
         this.activePointerId = null;
         this.trajectory = [];
+        this.maxUpwardTravel = 0;
     }
 
     private recordViolation(violation: AnticheatViolation): void {
