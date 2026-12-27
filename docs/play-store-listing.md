@@ -18,14 +18,14 @@ Copia/pega cada bloque en el campo correspondiente de Play Console.
 ## Short description (ES) — máx. 80 caracteres
 
 ```
-Scrollea, esprinta y rétate solo o en fiestas de hasta 8 jugadores. Sin internet.
+Scrollea, esprinta y rétate en fiestas de hasta 20 jugadores. Sin internet.
 ```
 *(80 chars exactos)*
 
 ## Short description (EN) — máx. 80 caracteres
 
 ```
-Flick, sprint and challenge friends in party mode up to 8 players. No internet.
+Flick, sprint and challenge friends in party mode up to 20 players. No internet.
 ```
 *(80 chars)*
 
@@ -48,7 +48,7 @@ Cuanto más rápido scrolleas, más lejos llegas. Domina la física del flick, c
 
 • Arcade: variaciones diarias que cambian las reglas del juego.
 
-• Party (hasta 8 jugadores): pasaos el móvil y luchad por la mejor puntuación. Sin internet, sin cuentas, sin esperas. Solo tú, tus amigos y un dedo.
+• Party (hasta 20 jugadores): pasaos el móvil y luchad por la mejor puntuación. Sin internet, sin cuentas, sin esperas. Solo tú, tus amigos y un dedo.
 
 🚀 SIN FRICCIÓN
 
@@ -92,7 +92,7 @@ The faster you scroll, the further you go. Master the flick physics, control the
 
 • Arcade: daily variations that shake up the rules.
 
-• Party (up to 8 players): pass the phone around and fight for the top score. No internet, no accounts, no waiting. Just you, your friends and one finger.
+• Party (up to 20 players): pass the phone around and fight for the top score. No internet, no accounts, no waiting. Just you, your friends and one finger.
 
 🚀 ZERO FRICTION
 
@@ -175,7 +175,7 @@ URL: `https://diegocalleb.github.io/Scroll-Challenge/`
 1. **Versiones → Pruebas → Pruebas internas → Crear nueva versión**.
 2. Sube `android/app/build/outputs/bundle/release/app-release.aab`.
 3. **Notas de la versión** (Release notes):
-   - ES: `Primera versión interna. Modos: Single Flick, Sprint 15s, Target, Arcade, Party hasta 8 jugadores.`
-   - EN: `First internal release. Modes: Single Flick, Sprint 15s, Target, Arcade, Party up to 8 players.`
+   - ES: `v1.3.0 — Relanzamiento: ficha en español, pide reseña al batir tu récord y modo Fiesta hasta 20 jugadores.`
+   - EN: `v1.3.0 — Relaunch: Spanish store listing, review prompt when you beat your record, Party mode up to 20 players.`
 4. **Lanzar a pruebas internas**.
 5. Añade tu email en **Testers → Crear lista** para poder instalarlo.
