@@ -18,6 +18,12 @@ import { PCGEngine, TerrainFeature } from './ai/pcgEngine';
 import { AnticheatEngine } from './physics/anticheatEngine';
 import { AgeRange } from './game/punishments';
 import {
+  targetDeltaCm as computeTargetDeltaCm,
+  isPerfectTargetHit,
+  holeSinkProgress,
+  HOLE_SINK_DURATION_MS,
+} from './game/targetScoring';
+import {
   CompetitiveMode,
   DailyMission,
   evaluateRunAchievements,
@@ -273,6 +279,7 @@ interface GameEngineState {
   overshootNotified: boolean;
   lastTensionPulseTime: number;
   pendingFinishAt: number;
+  holeSinkAt: number;
   cameraZoom: number;
   biomeIndex: number;
   odometerPulseUntil: number;
@@ -548,6 +555,7 @@ export default function App() {
     overshootNotified: false,
     lastTensionPulseTime: 0,
     pendingFinishAt: 0,
+    holeSinkAt: 0,
     cameraZoom: 1,
     biomeIndex: 0,
     odometerPulseUntil: 0,
@@ -827,6 +835,7 @@ export default function App() {
       st.overshootNotified = false;
       st.lastTensionPulseTime = 0;
       st.pendingFinishAt = 0;
+      st.holeSinkAt = 0;
       st.cameraZoom = 1;
       st.biomeIndex = 0;
       st.odometerPulseUntil = 0;
@@ -1761,10 +1770,10 @@ export default function App() {
             // Check Mode-Specific End / Progression Rules (±0.2 cm / ±2 mm bullseye tolerance)
             const isTargetLike = st.mode === 'target' || st.isDaily || st.mode === 'streak';
             const targetDeltaCm = isTargetLike
-              ? parseFloat((parseFloat(st.depth.toFixed(1)) - parseFloat(st.targetDepth.toFixed(1))).toFixed(1))
+              ? computeTargetDeltaCm(st.depth, st.targetDepth)
               : 0;
             const inPerfectZone =
-              isTargetLike && Math.abs(targetDeltaCm) <= TARGET_PERFECT_TOLERANCE_CM;
+              isTargetLike && isPerfectTargetHit(st.depth, st.targetDepth);
             const overshot =
               isTargetLike && targetDeltaCm > TARGET_PERFECT_TOLERANCE_CM;
 
@@ -1819,7 +1828,10 @@ export default function App() {
               ) {
                 if (inPerfectZone) {
                   if (st.golfMode) {
-                    audio.playGolfCupSink();
+                    // Hole-sink celebration: the render loop zooms into the
+                    // cup and drops the ball in while this window runs.
+                    if (!st.holeSinkAt) st.holeSinkAt = now;
+                    audio.playCupDrop();
                   } else {
                     audio.playBullseye();
                   }
@@ -1844,7 +1856,10 @@ export default function App() {
                     sub: `${st.depth.toFixed(1)} cm / ${st.targetDepth.toFixed(1)} cm`,
                     until: now + 900,
                   };
-                  st.pendingFinishAt = now + 540;
+                  st.pendingFinishAt =
+                    st.golfMode && st.holeSinkAt
+                      ? st.holeSinkAt + HOLE_SINK_DURATION_MS
+                      : now + 540;
                 } else {
                   finishRun();
                 }
@@ -1957,6 +1972,13 @@ export default function App() {
           (Math.random() - 0.5) * totalShake,
           (Math.random() - 0.5) * totalShake
         );
+      }
+
+      // Hole-sink celebration camera: push into the cup while the ball drops
+      if (st.holeSinkAt > 0) {
+        const sinkP = holeSinkProgress(st.holeSinkAt, now);
+        const eased = 1 - Math.pow(1 - sinkP, 3);
+        st.cameraZoom = 1 + 0.45 * eased;
       }
 
       if (st.isPlaying && st.velocity > 10) {
@@ -2392,10 +2414,17 @@ export default function App() {
           lipOutX = Math.sin(lipProgress * Math.PI * 0.85) * 18.5;
         }
 
-        const ballX = W / 2 + lipOutX;
-        const ballY = reticleY;
-        const ballR = isBallHoled ? 12.5 : 16.5;
-        const shadowOffset = isBallHoled ? 1.5 : Math.min(11, 4 + st.velocity * 0.15);
+        // Hole-sink celebration: the ball rolls to the cup centre, shrinks
+        // and drops in (progress driven by st.holeSinkAt, set on a perfect)
+        const sinkP = st.holeSinkAt > 0 ? holeSinkProgress(st.holeSinkAt, now) : 0;
+        const ballX = W / 2 + lipOutX * (1 - sinkP);
+        const ballY =
+          sinkP > 0
+            ? reticleY + (holeY + 3 - reticleY) * sinkP + sinkP * sinkP * 7
+            : reticleY;
+        const ballR = sinkP > 0 ? 12.5 - 6 * sinkP : isBallHoled ? 12.5 : 16.5;
+        const shadowOffset =
+          (isBallHoled ? 1.5 : Math.min(11, 4 + st.velocity * 0.15)) * (1 - sinkP * 0.8);
 
         // Cup Rim Glint during dramatic Lip-Out
         if (isLipOut && holeY > -40 && holeY < H + 40) {
@@ -2411,6 +2440,8 @@ export default function App() {
         }
 
         // Ambient Occlusion Contact Shadow + Velocity Drop Shadow
+        ctx.save();
+        if (sinkP > 0.7) ctx.globalAlpha = 1 - ((sinkP - 0.7) / 0.3) * 0.9;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
         ctx.beginPath();
         ctx.ellipse(ballX + 4, ballY + shadowOffset, ballR * 1.02, ballR * 0.64, 0, 0, Math.PI * 2);
@@ -2458,6 +2489,7 @@ export default function App() {
         ctx.beginPath();
         ctx.ellipse(ballX - 5.5, ballY - 6, 4.2, 2.3, -0.45, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
 
         // 13. Drifting Soft Cloud Canopy Shadows across the Putting Green
         ctx.save();

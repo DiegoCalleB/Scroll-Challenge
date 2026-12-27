@@ -323,7 +323,58 @@ class AudioEngine {
         this.playTone(1046.5, 'sine', 0.28, 0.09, 0.19);
     }
 
-    /** Stadium golden bullseye chord for 100% dead-on target hit */
+    /** Classic golf cup drop: hollow "cloc" as the ball hits the cup, then a rattle against its walls */
+  playCupDrop() {
+    const ctx = this.ensureReady();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime;
+
+      // Hollow knock: pitch-dropping sine as the ball strikes the cup bottom
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(290, t0);
+      osc.frequency.exponentialRampToValueAtTime(82, t0 + 0.09);
+      og.gain.setValueAtTime(0.22, t0);
+      og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+      osc.connect(og);
+      og.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.13);
+
+      // Plastic rattle: short bandpassed noise ticks, decaying against the cup walls
+      if (this.noiseBuffer) {
+        const ticks = [
+          { at: 0.0, vol: 0.16, freq: 1900 },
+          { at: 0.085, vol: 0.11, freq: 1500 },
+          { at: 0.16, vol: 0.07, freq: 1200 },
+          { at: 0.235, vol: 0.04, freq: 950 },
+        ];
+        for (const tick of ticks) {
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.setValueAtTime(6, t0 + tick.at);
+          bp.frequency.setValueAtTime(tick.freq, t0 + tick.at);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(tick.vol, t0 + tick.at);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + tick.at + 0.045);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(ctx.destination);
+          src.start(t0 + tick.at);
+          src.stop(t0 + tick.at + 0.06);
+        }
+      }
+
+      // Faint high "tink" of the ball clipping the flagstick on its way in
+      this.playTone(2093, 'sine', 0.07, 0.03, 0.01);
+    } catch (e) { /* ignore */ }
+  }
+
+  /** Stadium golden bullseye chord for 100% dead-on target hit */
     playBullseye() {
         const ctx = this.ensureReady();
         if (!ctx) return;
