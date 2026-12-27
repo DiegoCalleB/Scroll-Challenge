@@ -1,165 +1,304 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * 
- * Viral Share & Flex Card Suite
- * Designed to maximize social engagement, duels, and viral reach.
+ *
+ * Viral Share & Deep-Link Ghost Challenge Modal
+ * Generates playable challenge URLs (?ch=1...) and 9:16 Stories/TikTok or 1:1 PNG share cards.
  */
 
 import React, { useState } from 'react';
-import { Share2, Trophy, Copy, Check, MessageSquare, Twitter, Sparkles, Shield } from 'lucide-react';
+import { Share2, Copy, Check, ShieldCheck, X, RefreshCw, Flame, Link2, Download } from 'lucide-react';
+import { buildChallengeUrl, CompetitiveMode, Language } from '../game/progression';
+import { shareOrDownloadCard } from '../game/shareCards';
+import { audio } from '../audio';
 
 interface ViralShareModalProps {
-    score: number;
-    mode: string;
-    isNewRecord: boolean;
-    lang: 'en' | 'es';
-    onClose: () => void;
+  score: number;
+  mode: CompetitiveMode | 'daily';
+  isNewRecord: boolean;
+  lang: Language;
+  playerName: string;
+  targetDepth?: number;
+  seed?: number;
+  dayNumber?: number;
+  equivalence?: string;
+  worldRank?: number | null;
+  percentile?: number | null;
+  onClose: () => void;
 }
 
 const TAUNTS_EN = [
-    "100% Anti-Cheat proof! Our AI blocks every exploit. Can your pure thumb beat this?",
-    "Try to cheat and the TFM physics engine stops you instantly. Beat my score legally if you dare!",
-    "Pure thumb velocity with zero exploits. Prove your reflexes are legit!",
-    "The ultimate scrolling sport champion. Come and take my crown!"
+  '100% Fair Play verified. Can your single thumb beat my ghost line?',
+  'No two-finger tricks — pure kinetic inertia. Tap the link and beat me!',
+  'My thumb just broke the speed barrier. Your turn to chase my ghost!',
+  'New mark locked in Scroll Challenge. Come take the crown!',
 ];
 
 const TAUNTS_ES = [
-    "¡100% Anti-Trampas! El sistema TFM bloquea cualquier hack al instante. ¿Superas mi marca con pulgar legal?",
-    "Intenta hacer trampas y la física te frena en seco. ¡A ver si igualas este score con habilidad pura!",
-    "Velocidad de pulgar sin exploits ni atajos. ¡Demuestra que tus reflejos son legales!",
-    "El rey indiscutible del scroll. ¡Ven y quítame la corona si te atreves!"
+  '100% Juego Limpio verificado. ¿Superas mi línea fantasma con un solo dedo?',
+  'Sin trucos de dos dedos: pura inercia cinética. ¡Abre el enlace e intenta ganarme!',
+  'Mi pulgar acaba de romper la barrera de velocidad. ¡Te toca perseguir mi marca!',
+  'Nueva marca clavada en Scroll Challenge. ¡Ven y quítame la corona!',
 ];
 
+const MODE_LABELS: Record<string, { es: string; en: string }> = {
+  dive: { es: 'UN DISPARO', en: 'ONE SHOT' },
+  time: { es: 'SPRINT 15s', en: '15s SPRINT' },
+  target: { es: 'OBJETIVO', en: 'TARGET MATCH' },
+  streak: { es: 'RACHA INFINITA', en: 'ENDLESS STREAK' },
+  pcg: { es: 'PISTA TURBO', en: 'TURBO TRACK' },
+  daily: { es: 'RETO DIARIO', en: 'DAILY CHALLENGE' },
+};
+
 export const ViralShareModal: React.FC<ViralShareModalProps> = ({
-    score,
-    mode,
-    isNewRecord,
-    lang,
-    onClose
+  score,
+  mode,
+  isNewRecord,
+  lang,
+  playerName,
+  targetDepth,
+  seed,
+  dayNumber,
+  equivalence,
+  worldRank,
+  percentile,
+  onClose,
 }) => {
-    const [copied, setCopied] = useState(false);
-    const [tauntIdx, setTauntIdx] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [cardStatus, setCardStatus] = useState<'idle' | 'working' | 'done'>('idle');
+  const [aspect, setAspect] = useState<'9:16' | '1:1'>('9:16');
+  const [tauntIdx, setTauntIdx] = useState(0);
 
-    const taunts = lang === 'es' ? TAUNTS_ES : TAUNTS_EN;
-    const currentTaunt = taunts[tauntIdx];
+  const taunts = lang === 'es' ? TAUNTS_ES : TAUNTS_EN;
+  const currentTaunt = taunts[tauntIdx];
 
-    const shareText = `${currentTaunt} 🎮 Score: ${score.toFixed(1)}${mode === 'target' ? '%' : 'cm'} [Scroll Challenge TFM]`;
-    const shareUrl = window.location.href;
+  const isPct = mode === 'target' || mode === 'daily';
+  const isStreak = mode === 'streak';
+  const scoreUnit = isPct ? '%' : isStreak ? '×' : ' cm';
+  const formattedScore = isStreak ? String(Math.floor(score)) : score.toFixed(1);
+  const modeLabel = MODE_LABELS[mode]?.[lang] || mode.toUpperCase();
 
-    const handleCopy = () => {
-        navigator.clipboard.writeText(`${shareText} - ${shareUrl}`);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
+  const challengeUrl = buildChallengeUrl({
+    mode: mode === 'daily' ? 'target' : mode,
+    score,
+    challengerName: playerName || (lang === 'es' ? 'Jugador' : 'Player'),
+    targetDepth: mode === 'target' || mode === 'daily' ? targetDepth : undefined,
+    seed: mode === 'pcg' ? seed : undefined,
+  });
 
-    const handleWhatsApp = () => {
-        const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText + " " + shareUrl)}`;
-        window.open(url, '_blank');
-    };
+  const shareMessage = `${currentTaunt}\n${modeLabel}: ${formattedScore}${scoreUnit}${equivalence ? ` (${equivalence})` : ''}\n${lang === 'es' ? 'Reta mi marca en vivo:' : 'Beat my live ghost:'} ${challengeUrl}`;
 
-    const handleTwitter = () => {
-        const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`;
-        window.open(url, '_blank');
-    };
+  const handleShareCard = async () => {
+    audio.playClick();
+    setCardStatus('working');
+    const result = await shareOrDownloadCard('Scroll Challenge', shareMessage, {
+      mode,
+      score,
+      lang,
+      aspect,
+      playerName,
+      targetDepth,
+      dayNumber,
+      isRecord: isNewRecord,
+      equivalence,
+      worldRank,
+      percentile,
+    });
+    setCardStatus(result === 'cancelled' ? 'idle' : 'done');
+    if (result !== 'cancelled') {
+      setTimeout(() => setCardStatus('idle'), 2400);
+    }
+  };
 
-    const cycleTaunt = () => {
-        setTauntIdx((prev) => (prev + 1) % taunts.length);
-    };
+  const handleCopyChallengeLink = async () => {
+    audio.playClick();
+    try {
+      await navigator.clipboard.writeText(shareMessage);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fade-in">
-            <div className="relative w-full max-w-md bg-gradient-to-b from-gray-900 via-black to-gray-950 border border-yellow-500/40 rounded-3xl p-6 shadow-[0_0_50px_rgba(234,179,8,0.2)] text-white overflow-hidden">
-                
-                {/* Background glow */}
-                <div className="absolute -top-24 -right-24 w-48 h-48 bg-yellow-500/10 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+  const cycleTaunt = () => {
+    audio.playClick();
+    setTauntIdx((prev) => (prev + 1) % taunts.length);
+  };
 
-                <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                        <div className="p-2 rounded-xl bg-yellow-500/20 border border-yellow-400/40">
-                            <Share2 className="w-5 h-5 text-yellow-400 animate-bounce" />
-                        </div>
-                        <div>
-                            <h3 className="text-lg font-black italic tracking-wider text-yellow-300 uppercase">
-                                {lang === 'es' ? '¡Desafía a tus Amigos!' : 'Challenge Your Friends!'}
-                            </h3>
-                            <p className="text-[10px] font-mono text-white/50 uppercase tracking-widest">
-                                {lang === 'es' ? 'Anticheat invicto · Pura habilidad' : 'Anti-cheat undefeated · Pure skill'}
-                            </p>
-                        </div>
-                    </div>
-                    <button 
-                        onClick={onClose}
-                        className="w-8 h-8 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-colors text-xs font-mono"
-                    >
-                        ✕
-                    </button>
-                </div>
-
-                {/* Score Flex Card Preview */}
-                <div className="bg-gradient-to-r from-cyan-950/40 via-purple-950/40 to-yellow-950/40 border border-white/15 rounded-2xl p-4 mb-5 text-center relative overflow-hidden">
-                    <div className="absolute top-2 right-2 flex items-center gap-1 text-[9px] font-mono text-cyan-300 bg-cyan-500/10 px-2 py-0.5 rounded-full border border-cyan-500/30">
-                        <Shield className="w-3 h-3" />
-                        <span>100% ANTI-CHEAT PROOF</span>
-                    </div>
-
-                    <div className="text-[11px] font-mono text-white/60 uppercase tracking-widest mb-1">
-                        {mode.toUpperCase()} {isNewRecord && '🔥 NEW RECORD'}
-                    </div>
-                    <div className="text-4xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-yellow-400 to-amber-200">
-                        {score.toFixed(1)} {mode === 'target' ? '%' : 'cm'}
-                    </div>
-                    <div className="mt-2 text-[10px] font-mono text-yellow-200/70 flex items-center justify-center gap-1">
-                        <Sparkles className="w-3 h-3 text-yellow-400" />
-                        <span>Scroll Challenge · TFM Masterpiece</span>
-                    </div>
-                </div>
-
-                {/* Taunt selector */}
-                <div className="mb-5">
-                    <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-[10px] font-mono text-white/60 uppercase tracking-wider">
-                            {lang === 'es' ? 'Mensaje Desafiant / Burlas:' : 'Viral Taunt Message:'}
-                        </label>
-                        <button 
-                            onClick={cycleTaunt}
-                            className="text-[10px] font-mono text-cyan-400 hover:text-cyan-300 underline"
-                        >
-                            {lang === 'es' ? '🔄 Cambiar frase' : '🔄 Cycle taunt'}
-                        </button>
-                    </div>
-                    <div className="p-3 bg-white/5 border border-white/10 rounded-xl text-xs font-mono text-yellow-100/90 italic">
-                        "{currentTaunt}"
-                    </div>
-                </div>
-
-                {/* Share Action Buttons */}
-                <div className="grid grid-cols-2 gap-3 mb-4">
-                    <button
-                        onClick={handleWhatsApp}
-                        className="flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black italic tracking-wider text-xs rounded-xl shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all"
-                    >
-                        <MessageSquare className="w-4 h-4" />
-                        <span>WHATSAPP</span>
-                    </button>
-                    <button
-                        onClick={handleTwitter}
-                        className="flex items-center justify-center gap-2 py-3 px-4 bg-sky-600 hover:bg-sky-500 text-white font-black italic tracking-wider text-xs rounded-xl shadow-[0_0_15px_rgba(2,132,199,0.3)] transition-all"
-                    >
-                        <Twitter className="w-4 h-4" />
-                        <span>X / TWITTER</span>
-                    </button>
-                </div>
-
-                <button
-                    onClick={handleCopy}
-                    className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-white/10 hover:bg-white/15 border border-white/20 text-white font-mono text-xs rounded-xl transition-all"
-                >
-                    {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-yellow-400" />}
-                    <span>{copied ? (lang === 'es' ? '¡Enlace copiado al portapapeles!' : 'Link copied to clipboard!') : (lang === 'es' ? 'Copiar enlace y resultado' : 'Copy link & score')}</span>
-                </button>
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04070e]/88 backdrop-blur-md p-4"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div className="relative w-full max-w-md bg-[#090f1d] border border-white/10 rounded-3xl p-6 shadow-2xl text-white overflow-hidden max-h-[92vh] overflow-y-auto no-scrollbar">
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
+              <Share2 className="w-5 h-5 text-amber-400" />
             </div>
+            <div>
+              <h3 className="text-base font-extrabold tracking-tight text-white">
+                {lang === 'es' ? 'Retar con Fantasma en Vivo' : 'Live Ghost Challenge'}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {lang === 'es'
+                  ? 'Tu amigo verá tu línea exacta en su pista'
+                  : 'Friends race your exact ghost line on track'}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => {
+              audio.playClick();
+              onClose();
+            }}
+            aria-label={lang === 'es' ? 'Cerrar' : 'Close'}
+            className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-300 hover:text-white transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-    );
+
+        {/* Score Card Preview */}
+        <div className="bg-[#0d1527] border border-white/10 rounded-2xl p-5 mb-4 text-center">
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-3">
+            <span>{modeLabel}</span>
+            <span className="inline-flex items-center gap-1 text-emerald-300">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{lang === 'es' ? 'Juego Limpio' : 'Fair Play'}</span>
+            </span>
+          </div>
+
+          <div className="font-mono text-5xl font-bold tracking-tight tabular-nums text-white leading-none py-1">
+            {formattedScore}
+            <span className="text-xl text-amber-400 ml-0.5">{scoreUnit}</span>
+          </div>
+
+          {equivalence && (
+            <div className="mt-2.5 text-xs text-slate-300 font-medium">{equivalence}</div>
+          )}
+
+          <div className="mt-2 flex items-center justify-center gap-2 text-[11px] font-mono text-amber-300">
+            {isNewRecord && (
+              <span className="inline-flex items-center gap-1">
+                <Flame className="w-3.5 h-3.5" />
+                {lang === 'es' ? 'Nuevo récord' : 'New record'}
+              </span>
+            )}
+            {isNewRecord && worldRank && <span className="text-white/25">·</span>}
+            {worldRank && (
+              <span>
+                #{worldRank} {lang === 'es' ? 'Mundial' : 'World'}
+                {percentile ? ` · Top ${percentile}%` : ''}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Card Aspect Ratio Switcher */}
+        <div className="mb-4">
+          <div className="text-[11px] font-mono text-slate-400 mb-2">
+            {lang === 'es' ? 'Formato de tarjeta visual' : 'Visual card format'}
+          </div>
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-950/80 border border-white/10 rounded-xl">
+            <button
+              onClick={() => {
+                audio.playClick();
+                setAspect('9:16');
+              }}
+              className={`h-10 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                aspect === '9:16'
+                  ? 'bg-cyan-400 text-slate-950'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              9:16 Stories / TikTok
+            </button>
+            <button
+              onClick={() => {
+                audio.playClick();
+                setAspect('1:1');
+              }}
+              className={`h-10 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                aspect === '1:1'
+                  ? 'bg-cyan-400 text-slate-950'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              1:1 WhatsApp / Feed
+            </button>
+          </div>
+        </div>
+
+        {/* Challenge Phrase Selector */}
+        <div className="mb-5">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[11px] font-mono text-slate-400">
+              {lang === 'es' ? 'Mensaje del reto' : 'Challenge note'}
+            </span>
+            <button
+              onClick={cycleTaunt}
+              className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200 transition-colors py-1 px-2 rounded-lg hover:bg-cyan-500/10"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>{lang === 'es' ? 'Otra frase' : 'Swap'}</span>
+            </button>
+          </div>
+          <div className="p-3 bg-white/[0.03] border border-white/8 rounded-xl text-xs leading-relaxed text-slate-200">
+            “{currentTaunt}”
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-col gap-2.5">
+          <button
+            onClick={handleShareCard}
+            disabled={cardStatus === 'working'}
+            className="w-full h-12 flex items-center justify-center gap-2 px-4 bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-slate-950 font-extrabold tracking-wide text-sm rounded-xl transition-all disabled:opacity-60"
+          >
+            {cardStatus === 'done' ? (
+              <Check className="w-4 h-4" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            <span>
+              {cardStatus === 'working'
+                ? lang === 'es'
+                  ? 'Generando tarjeta...'
+                  : 'Rendering card...'
+                : cardStatus === 'done'
+                  ? lang === 'es'
+                    ? '¡Tarjeta lista y enlace copiado!'
+                    : 'Card ready & link copied!'
+                  : lang === 'es'
+                    ? `Compartir tarjeta ${aspect} + reto`
+                    : `Share ${aspect} card + challenge`}
+            </span>
+          </button>
+
+          <button
+            onClick={handleCopyChallengeLink}
+            className="w-full h-11 flex items-center justify-center gap-2 px-4 bg-white/[0.06] hover:bg-white/[0.10] active:scale-[0.99] border border-white/10 text-slate-100 font-semibold text-xs rounded-xl transition-all"
+          >
+            {copiedLink ? (
+              <Check className="w-4 h-4 text-emerald-400" />
+            ) : (
+              <Link2 className="w-4 h-4 text-cyan-300" />
+            )}
+            <span>
+              {copiedLink
+                ? lang === 'es'
+                  ? '¡Enlace de reto copiado!'
+                  : 'Challenge link copied!'
+                : lang === 'es'
+                  ? 'Copiar enlace directo con fantasma'
+                  : 'Copy live ghost challenge link'}
+            </span>
+            {!copiedLink && <Copy className="w-3.5 h-3.5 text-slate-400 ml-0.5" />}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 };
