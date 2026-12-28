@@ -50,6 +50,7 @@ import {
 import { MenuOverlay } from './components/MenuOverlay';
 import { FirstRunOverlay } from './components/FirstRunOverlay';
 import { hasSeenIntro, markIntroSeen } from './game/firstRun';
+import { trimToCap, MAX_PARTICLES, MAX_CONFETTI } from './game/particleCap';
 import { LeaderboardOverlay } from './components/LeaderboardOverlay';
 import { CollectionOverlay } from './components/CollectionOverlay';
 import { PartyResultsOverlay, PartyRoundScore, PartyStateSnapshot } from './components/PartyResultsOverlay';
@@ -1986,6 +1987,7 @@ export default function App() {
         p.life -= dtSec / p.maxLife;
         if (p.life <= 0) st.particles.splice(i, 1);
       }
+      trimToCap(st.particles, MAX_PARTICLES);
 
       for (let i = st.shockwaves.length - 1; i >= 0; i--) {
         const sw = st.shockwaves[i];
@@ -2004,6 +2006,7 @@ export default function App() {
         c.alpha -= 0.008 * frameScale;
         if (c.alpha <= 0 || c.y > H + 40) st.confetti.splice(i, 1);
       }
+      trimToCap(st.confetti, MAX_CONFETTI);
 
       for (let i = st.trailPoints.length - 1; i >= 0; i--) {
         st.trailPoints[i].alpha -= 3.6 * dtSec;
