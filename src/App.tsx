@@ -2173,7 +2173,7 @@ export default function App() {
         // Off-screen hole indicator: while the cup is still above the
         // viewport, pin its remaining distance at the top of the green so
         // the player always knows how far the hole is.
-        if (st.hasStarted && holeY < -40) {
+        if (holeY < -40) {
           const remainingCm = Math.max(0, st.targetDepth - effectiveDepth);
           const label =
             langRef.current === 'es'
