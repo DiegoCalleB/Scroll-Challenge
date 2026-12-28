@@ -915,14 +915,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playCountdownGo();
                   onStartSoloMode('streak');
                 }}
-                className="group p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-orange-400/40 flex items-center justify-between gap-2 text-left transition-all"
+                className="group relative p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-orange-400/40 text-left transition-all"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex flex-col items-start gap-1.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-orange-500/12 border border-orange-400/25 text-orange-300 flex items-center justify-center shrink-0">
                     <Flame className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-white uppercase truncate">
+                    <div className="text-xs font-extrabold text-white uppercase leading-tight">
                       {lang === 'es' ? 'Racha' : 'Streak'}
                     </div>
                     <div className="text-[10px] font-mono text-orange-300 tabular-nums">
@@ -930,7 +930,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-orange-300 shrink-0 hidden sm:block" />
+                <ChevronRight className="absolute right-2 top-2 w-3.5 h-3.5 text-slate-600 group-hover:text-orange-300 shrink-0 hidden sm:block" />
               </button>
 
               <button
@@ -939,14 +939,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playCountdownGo();
                   onStartSoloMode('pcg');
                 }}
-                className="group p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-emerald-400/40 flex items-center justify-between gap-2 text-left transition-all"
+                className="group relative p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-emerald-400/40 text-left transition-all"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex flex-col items-start gap-1.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-400/25 text-emerald-300 flex items-center justify-center shrink-0">
                     <Gauge className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-white uppercase truncate">
+                    <div className="text-xs font-extrabold text-white uppercase leading-tight">
                       {lang === 'es' ? 'Pista Turbo' : 'Turbo Track'}
                     </div>
                     <div className="text-[10px] font-mono text-emerald-300 tabular-nums">
@@ -954,7 +954,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-emerald-300 shrink-0 hidden sm:block" />
+                <ChevronRight className="absolute right-2 top-2 w-3.5 h-3.5 text-slate-600 group-hover:text-emerald-300 shrink-0 hidden sm:block" />
               </button>
 
               <button
@@ -963,22 +963,22 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playClick();
                   onOpenVersusAi();
                 }}
-                className="group p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-violet-400/40 flex items-center justify-between gap-2 text-left transition-all"
+                className="group relative p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-violet-400/40 text-left transition-all"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex flex-col items-start gap-1.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-violet-500/12 border border-violet-400/25 text-violet-300 flex items-center justify-center shrink-0">
                     <Bot className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-white uppercase truncate">
+                    <div className="text-xs font-extrabold text-white uppercase leading-tight">
                       {lang === 'es' ? 'Vs IA' : 'Vs Ghost AI'}
                     </div>
-                    <div className="text-[10px] font-mono text-violet-300 truncate">
+                    <div className="text-[10px] font-mono text-violet-300 leading-tight">
                       {lang === 'es' ? 'Duelo en vivo' : 'Live rival'}
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-violet-300 shrink-0 hidden sm:block" />
+                <ChevronRight className="absolute right-2 top-2 w-3.5 h-3.5 text-slate-600 group-hover:text-violet-300 shrink-0 hidden sm:block" />
               </button>
             </div>
           )}
