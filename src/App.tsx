@@ -48,6 +48,8 @@ import {
   useAuthPlayer,
 } from './lib/api';
 import { MenuOverlay } from './components/MenuOverlay';
+import { FirstRunOverlay } from './components/FirstRunOverlay';
+import { hasSeenIntro, markIntroSeen } from './game/firstRun';
 import { LeaderboardOverlay } from './components/LeaderboardOverlay';
 import { CollectionOverlay } from './components/CollectionOverlay';
 import { PartyResultsOverlay, PartyRoundScore, PartyStateSnapshot } from './components/PartyResultsOverlay';
@@ -397,6 +399,13 @@ export default function App() {
   const [showCollection, setShowCollection] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
+  const [showFirstRun, setShowFirstRun] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? !hasSeenIntro(window.localStorage) : false
+  );
+  const dismissFirstRun = useCallback(() => {
+    markIntroSeen(window.localStorage);
+    setShowFirstRun(false);
+  }, []);
   const [showVersusAiModal, setShowVersusAiModal] = useState(false);
   const [showTargetConfigModal, setShowTargetConfigModal] = useState(false);
   const [showPartyConfigModal, setShowPartyConfigModal] = useState(false);
@@ -4365,6 +4374,23 @@ export default function App() {
       <AnimatePresence>
         {showHowToPlay && (
           <HowToPlayOverlay lang={lang} onClose={() => setShowHowToPlay(false)} />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showFirstRun && screen === 'menu' && (
+          <FirstRunOverlay
+            lang={lang}
+            onClose={dismissFirstRun}
+            onHowTo={() => {
+              dismissFirstRun();
+              setShowHowToPlay(true);
+            }}
+            onPlay={() => {
+              dismissFirstRun();
+              startMatch({ mode: 'dive', golfMode: false, challenge: null });
+            }}
+          />
         )}
       </AnimatePresence>
 
