@@ -16,10 +16,11 @@ import { audio } from './audio';
 import { GhostDifficulty, GhostEngine } from './ai/ghostEngine';
 import { PCGEngine, TerrainFeature } from './ai/pcgEngine';
 import { AnticheatEngine } from './physics/anticheatEngine';
-import { AgeRange } from './game/punishments';
+import { AgeRange, DEFAULT_AGE_RANGE } from './game/punishments';
 import {
   targetDeltaCm as computeTargetDeltaCm,
   isPerfectTargetHit,
+  attemptFeedbackText,
   holeSinkProgress,
   HOLE_SINK_DURATION_MS,
 } from './game/targetScoring';
@@ -280,6 +281,7 @@ interface GameEngineState {
   lastTensionPulseTime: number;
   pendingFinishAt: number;
   holeSinkAt: number;
+  wasMoving: boolean;
   cameraZoom: number;
   biomeIndex: number;
   odometerPulseUntil: number;
@@ -463,7 +465,7 @@ export default function App() {
     currentPlayerIdx: 0,
     currentRound: 1,
     totalRounds: 1,
-    ageRange: 'adults',
+    ageRange: DEFAULT_AGE_RANGE,
     targetDepth: 60,
     scores: [],
     cumulativePoints: {},
@@ -556,6 +558,7 @@ export default function App() {
     lastTensionPulseTime: 0,
     pendingFinishAt: 0,
     holeSinkAt: 0,
+    wasMoving: false,
     cameraZoom: 1,
     biomeIndex: 0,
     odometerPulseUntil: 0,
@@ -836,6 +839,7 @@ export default function App() {
       st.lastTensionPulseTime = 0;
       st.pendingFinishAt = 0;
       st.holeSinkAt = 0;
+      st.wasMoving = false;
       st.cameraZoom = 1;
       st.biomeIndex = 0;
       st.odometerPulseUntil = 0;
@@ -1819,6 +1823,39 @@ export default function App() {
               }
             }
 
+            // Per-attempt feedback (target/daily): when the ball comes to
+            // rest and attempts remain, say how many cm are left instead of
+            // leaving the player to guess from the totals.
+            if (
+              (st.mode === 'target' || st.isDaily) &&
+              st.hasStarted &&
+              !st.pointerActive
+            ) {
+              if (st.velocity > 0.5) {
+                st.wasMoving = true;
+              } else if (
+                st.wasMoving &&
+                st.velocity === 0 &&
+                st.swipesLeft > 0 &&
+                !inPerfectZone &&
+                !overshot
+              ) {
+                st.wasMoving = false;
+                const fb = attemptFeedbackText(
+                  st.depth,
+                  st.targetDepth,
+                  langRef.current === 'en' ? 'en' : 'es'
+                );
+                if (fb) {
+                  st.activeFeatureBanner = {
+                    text: fb,
+                    color: '#7dd3fc',
+                    until: now + 1500,
+                  };
+                }
+              }
+            }
+
             if (st.mode === 'target' || st.isDaily) {
               if (
                 (st.swipesLeft <= 0 || overshot || inPerfectZone) &&
@@ -2131,6 +2168,32 @@ export default function App() {
             ctx.lineTo(W / 2 + 7, cy + 4);
             ctx.stroke();
           }
+        }
+
+        // Off-screen hole indicator: while the cup is still above the
+        // viewport, pin its remaining distance at the top of the green so
+        // the player always knows how far the hole is.
+        if (st.hasStarted && holeY < -40) {
+          const remainingCm = Math.max(0, st.targetDepth - effectiveDepth);
+          const label =
+            langRef.current === 'es'
+              ? `⛳ HOYO A ${remainingCm.toFixed(0)} CM`
+              : `⛳ HOLE ${remainingCm.toFixed(0)} CM AWAY`;
+          ctx.save();
+          ctx.font = '800 12px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const labelW = ctx.measureText(label).width + 22;
+          ctx.fillStyle = 'rgba(4, 32, 20, 0.78)';
+          ctx.beginPath();
+          ctx.roundRect(W / 2 - labelW / 2, 104, labelW, 24, 12);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(110, 231, 183, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#a7f3d0';
+          ctx.fillText(label, W / 2, 117);
+          ctx.restore();
         }
 
         // Crisp Chalk Fairway & Collar Borders

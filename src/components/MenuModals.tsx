@@ -30,7 +30,7 @@ import {
 import { User } from 'firebase/auth';
 import { audio } from '../audio';
 import { GhostDifficulty } from '../ai/ghostEngine';
-import { AgeRange } from '../game/punishments';
+import { AgeRange, DEFAULT_AGE_RANGE } from '../game/punishments';
 import { getLevelInfo, Language } from '../game/progression';
 
 const COUNTRIES: { code: string; label: string }[] = [
@@ -737,7 +737,7 @@ export const PartyConfigModal: React.FC<PartyConfigModalProps> = ({
   const [mode, setMode] = useState<'dive' | 'time' | 'target'>(initialMode);
   const [numPlayers, setNumPlayers] = useState(3);
   const [totalRounds, setTotalRounds] = useState(3);
-  const [ageRange, setAgeRange] = useState<AgeRange>('adults');
+  const [ageRange, setAgeRange] = useState<AgeRange>(DEFAULT_AGE_RANGE);
   const [golfMode, setGolfMode] = useState(true);
   const [names, setNames] = useState<string[]>(() =>
     Array.from({ length: 12 }, (_, i) => (lang === 'es' ? `Jugador ${i + 1}` : `Player ${i + 1}`))

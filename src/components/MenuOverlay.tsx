@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { audio } from '../audio';
-import { AgeRange } from '../game/punishments';
+import { AgeRange, DEFAULT_AGE_RANGE } from '../game/punishments';
 import {
   CompetitiveMode,
   DailyMission,
@@ -159,7 +159,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
     const saved = localStorage.getItem('sc_party_age');
     return saved === 'kids' || saved === 'teens' || saved === 'adults' || saved === 'mixed'
       ? saved
-      : 'adults';
+      : DEFAULT_AGE_RANGE;
   });
   const [playerNames, setPlayerNames] = useState<string[]>(() => {
     try {
