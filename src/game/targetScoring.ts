@@ -24,6 +24,25 @@ export function isPerfectTargetHit(
   return Math.abs(targetDeltaCm(depthCm, targetCm)) <= toleranceCm;
 }
 
+/**
+ * Feedback text after a target-mode attempt that did not finish the run:
+ * how many cm are missing (or over). Returns null for a perfect hit,
+ * which has its own celebration.
+ */
+export function attemptFeedbackText(
+  depthCm: number,
+  targetCm: number,
+  lang: 'es' | 'en'
+): string | null {
+  const delta = targetDeltaCm(depthCm, targetCm);
+  if (Math.abs(delta) <= PERFECT_TOLERANCE_CM) return null;
+  const abs = Math.abs(delta).toFixed(1);
+  if (delta < 0) {
+    return lang === 'es' ? `TE FALTAN ${abs} CM` : `${abs} CM SHORT`;
+  }
+  return lang === 'es' ? `TE PASASTE POR ${abs} CM` : `${abs} CM TOO FAR`;
+}
+
 /** Total celebration window: zoom-in, ball drop and a beat before results. */
 export const HOLE_SINK_DURATION_MS = 1700;
 

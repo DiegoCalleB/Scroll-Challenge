@@ -7,6 +7,9 @@
 
 export type AgeRange = 'kids' | 'teens' | 'adults' | 'mixed';
 
+/** Default party age range when the player has not chosen one: family-safe. */
+export const DEFAULT_AGE_RANGE: AgeRange = 'mixed';
+
 export const PUNISHMENTS: Record<AgeRange, { es: string[]; en: string[] }> = {
   kids: {
     es: [

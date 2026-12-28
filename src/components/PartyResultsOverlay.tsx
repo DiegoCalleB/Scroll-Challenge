@@ -10,7 +10,7 @@ import { motion } from 'motion/react';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Crown, Flame, RotateCcw, Share2, Timer, ChevronRight } from 'lucide-react';
 import { audio } from '../audio';
-import { AgeRange, PUNISHMENTS } from '../game/punishments';
+import { AgeRange, PUNISHMENTS, DEFAULT_AGE_RANGE } from '../game/punishments';
 import { Language } from '../game/progression';
 import { shareOrDownloadCard } from '../game/shareCards';
 
@@ -99,7 +99,7 @@ export const PartyResultsOverlay: React.FC<PartyResultsOverlayProps> = ({
     losers = standings.filter((s) => s.acc !== topScore);
   }
 
-  const ageRange: AgeRange = snapshot.ageRange || 'adults';
+  const ageRange: AgeRange = snapshot.ageRange || DEFAULT_AGE_RANGE;
   const punList = PUNISHMENTS[ageRange][lang];
   const winnerDisplayName = winners[0]?.name || standings[0]?.name || 'Champ';
 

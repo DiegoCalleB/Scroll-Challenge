@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   targetDeltaCm,
   isPerfectTargetHit,
+  attemptFeedbackText,
   holeSinkProgress,
   HOLE_SINK_DURATION_MS,
 } from './targetScoring';
@@ -45,8 +46,23 @@ describe('isPerfectTargetHit', () => {
   });
 });
 
-describe('holeSinkProgress', () => {
-  it('sin inicio (0) el progreso es 0', () => {
+describe('attemptFeedbackText', () => {
+  it('quedarse corto dice cuántos cm faltan', () => {
+    expect(attemptFeedbackText(36.7, 49.0, 'es')).toBe('TE FALTAN 12.3 CM');
+    expect(attemptFeedbackText(36.7, 49.0, 'en')).toBe('12.3 CM SHORT');
+  });
+
+  it('pasarse dice por cuántos cm, aunque el modo ya lo trate aparte', () => {
+    expect(attemptFeedbackText(49.8, 49.0, 'es')).toBe('TE PASASTE POR 0.8 CM');
+  });
+
+  it('en un perfecto devuelve null (tiene su propia celebración)', () => {
+    expect(attemptFeedbackText(49.1, 49.0, 'es')).toBeNull();
+    expect(attemptFeedbackText(49.0, 49.0, 'en')).toBeNull();
+  });
+});
+
+describe('holeSinkProgress', () => {  it('sin inicio (0) el progreso es 0', () => {
     expect(holeSinkProgress(0, 5000)).toBe(0);
   });
 
