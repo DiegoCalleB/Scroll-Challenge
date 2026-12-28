@@ -342,7 +342,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   <button
                     aria-label={lang === 'es' ? 'Quitar jugador' : 'Remove player'}
                     onClick={() => updatePlayerCount(numPlayers - 1)}
-                    className="w-11 h-11 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xl font-bold flex items-center justify-center transition-colors"
+                    className="w-10 h-10 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xl font-bold flex items-center justify-center transition-colors"
                   >
                     −
                   </button>
@@ -352,7 +352,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   <button
                     aria-label={lang === 'es' ? 'Añadir jugador' : 'Add player'}
                     onClick={() => updatePlayerCount(numPlayers + 1)}
-                    className="w-11 h-11 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xl font-bold flex items-center justify-center transition-colors"
+                    className="w-10 h-10 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xl font-bold flex items-center justify-center transition-colors"
                   >
                     +
                   </button>
@@ -517,9 +517,9 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
       {/* MAIN SCROLLABLE MENU CONTAINER */}
       <div className="flex-1 w-full overflow-y-auto overscroll-contain no-scrollbar">
-        <div className="max-w-5xl w-full mx-auto px-4 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col min-h-full">
+        <div className="max-w-5xl w-full mx-auto px-4 sm:px-8 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col min-h-full">
           {/* ORIGINAL HEADER */}
-          <header className="w-full flex items-center justify-between gap-3 py-2 mb-6 sm:mb-8">
+          <header className="w-full flex items-center justify-between gap-3 py-1 mb-3 sm:mb-8">
             <button
               onClick={() => {
                 audio.init();
@@ -623,11 +623,11 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           )}
 
           {/* ORIGINAL HERO WORDMARK */}
-          <div className="text-center mb-6 sm:mb-8">
-            <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white via-slate-100 to-cyan-200 uppercase leading-none drop-shadow-[0_0_28px_rgba(34,211,238,0.22)]">
+          <div className="text-center mb-3 sm:mb-8">
+            <h1 className="text-[32px] sm:text-6xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white via-slate-100 to-cyan-200 uppercase leading-none drop-shadow-[0_0_28px_rgba(34,211,238,0.22)]">
               SCROLL CHALLENGE
             </h1>
-            <p className="text-slate-400 font-mono tracking-[0.26em] text-[11px] sm:text-xs mt-3 uppercase">
+            <p className="text-slate-400 font-mono tracking-[0.26em] text-[11px] sm:text-xs mt-2 uppercase">
               {lang === 'es'
                 ? 'EL DEPORTE DE SCROLL DEFINITIVO'
                 : 'THE ULTIMATE SCROLLING SPORT'}
@@ -635,8 +635,8 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           </div>
 
           {/* ORIGINAL DAILY CHALLENGE HERO CARD */}
-          <section className="relative w-full mb-6 rounded-2xl border overflow-hidden transition-colors bg-gradient-to-br from-[#0d1929] via-[#0a1322] to-[#08191e] border-cyan-400/25 shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
-            <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+          <section className="relative w-full mb-3 rounded-2xl border overflow-hidden transition-colors bg-gradient-to-br from-[#0d1929] via-[#0a1322] to-[#08191e] border-cyan-400/25 shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
+            <div className="p-3 sm:p-5 flex items-center justify-between gap-4">
               <button
                 onClick={() => {
                   audio.init();
@@ -645,7 +645,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 }}
                 className="flex items-center gap-4 flex-1 min-w-0 text-left group"
               >
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 border bg-cyan-400/15 border-cyan-400/35 text-cyan-300 group-hover:bg-cyan-400/25 transition-colors">
+                <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 border bg-cyan-400/15 border-cyan-400/35 text-cyan-300 group-hover:bg-cyan-400/25 transition-colors">
                   <Calendar className="w-6 h-6" />
                 </div>
 
@@ -718,11 +718,11 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           </section>
 
           {/* ORIGINAL SOLO vs PARTY SWITCHER */}
-          <div className="w-full flex items-center justify-between gap-3 mb-4">
+          <div className="w-full flex items-center justify-between gap-3 mb-3">
             <div className="w-full sm:w-auto grid grid-cols-2 p-1 bg-slate-900/90 border border-white/10 rounded-xl">
               <button
                 onClick={() => handleScopeSwitch('solo')}
-                className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold tracking-wide transition-all min-h-[42px] whitespace-nowrap ${
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold tracking-wide transition-all min-h-[38px] whitespace-nowrap ${
                   playScope === 'solo'
                     ? 'bg-white text-slate-950 shadow-sm'
                     : 'text-slate-400 hover:text-white'
@@ -733,7 +733,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
               </button>
               <button
                 onClick={() => handleScopeSwitch('party')}
-                className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold tracking-wide transition-all min-h-[42px] whitespace-nowrap ${
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold tracking-wide transition-all min-h-[38px] whitespace-nowrap ${
                   playScope === 'party'
                     ? 'bg-amber-400 text-slate-950 shadow-sm'
                     : 'text-slate-400 hover:text-white'
@@ -756,18 +756,18 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           </div>
 
           {/* ORIGINAL 3 PRIMARY CARDS GRID (UN DISPARO, SPRINT 15s, OBJETIVO) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 w-full mb-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 w-full mb-3">
             {/* Card 1: UN DISPARO / ONE SHOT */}
             <button
               onClick={() => handlePrimaryCardClick('dive')}
-              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-5 bg-[#0a101d]/90 border border-white/8 hover:border-cyan-400/45 rounded-2xl transition-all hover:-translate-y-0.5 active:scale-[0.99] text-left"
+              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-3.5 bg-[#0a101d]/90 border border-white/8 hover:border-cyan-400/45 rounded-2xl transition-all hover:-translate-y-0.5 active:scale-[0.99] text-left"
             >
               <div className="flex items-center md:w-full md:justify-between gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-cyan-500/12 border border-cyan-400/25 text-cyan-300 flex items-center justify-center shrink-0 group-hover:bg-cyan-500/20 transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/12 border border-cyan-400/25 text-cyan-300 flex items-center justify-center shrink-0 group-hover:bg-cyan-500/20 transition-colors">
                   <Zap className="w-5 h-5" />
                 </div>
                 <div className="md:hidden">
-                  <h2 className="text-lg font-extrabold tracking-tight text-white uppercase leading-tight">
+                  <h2 className="text-base font-extrabold tracking-tight text-white uppercase leading-tight">
                     {lang === 'es' ? 'UN DISPARO' : 'ONE SHOT'}
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -792,7 +792,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500">
                   {lang === 'es' ? 'Récord' : 'Best'}
                 </span>
-                <span className="font-mono text-base sm:text-lg font-bold text-cyan-300 tabular-nums">
+                <span className="font-mono text-sm sm:text-lg font-bold text-cyan-300 tabular-nums">
                   {records.dive.toFixed(1)}
                   <span className="text-xs opacity-65 ml-0.5">cm</span>
                 </span>
@@ -802,14 +802,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
             {/* Card 2: SPRINT 15s */}
             <button
               onClick={() => handlePrimaryCardClick('time')}
-              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-5 bg-[#0a101d]/90 border border-white/8 hover:border-rose-400/45 rounded-2xl transition-all hover:-translate-y-0.5 active:scale-[0.99] text-left"
+              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-3.5 bg-[#0a101d]/90 border border-white/8 hover:border-rose-400/45 rounded-2xl transition-all hover:-translate-y-0.5 active:scale-[0.99] text-left"
             >
               <div className="flex items-center md:w-full md:justify-between gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-rose-500/12 border border-rose-400/25 text-rose-400 flex items-center justify-center shrink-0 group-hover:bg-rose-500/20 transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/12 border border-rose-400/25 text-rose-400 flex items-center justify-center shrink-0 group-hover:bg-rose-500/20 transition-colors">
                   <Timer className="w-5 h-5" />
                 </div>
                 <div className="md:hidden">
-                  <h2 className="text-lg font-extrabold tracking-tight text-white uppercase leading-tight">
+                  <h2 className="text-base font-extrabold tracking-tight text-white uppercase leading-tight">
                     {lang === 'es' ? 'SPRINT 15s' : '15s SPRINT'}
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -834,7 +834,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500">
                   {lang === 'es' ? 'Récord' : 'Best'}
                 </span>
-                <span className="font-mono text-base sm:text-lg font-bold text-rose-300 tabular-nums">
+                <span className="font-mono text-sm sm:text-lg font-bold text-rose-300 tabular-nums">
                   {records.time.toFixed(1)}
                   <span className="text-xs opacity-65 ml-0.5">cm</span>
                 </span>
@@ -842,17 +842,17 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
             </button>
 
             {/* Card 3: OBJETIVO / TARGET HIT (with inline Pista: Golf Verde / Carbono Pro toggle) */}
-            <div className="group relative flex flex-col justify-between p-5 bg-[#0a101d]/90 border border-white/8 hover:border-amber-400/45 rounded-2xl transition-all hover:-translate-y-0.5">
+            <div className="group relative flex flex-col justify-between p-3.5 bg-[#0a101d]/90 border border-white/8 hover:border-amber-400/45 rounded-2xl transition-all hover:-translate-y-0.5">
               <button
                 onClick={() => handlePrimaryCardClick('target')}
                 className="flex md:flex-col items-center md:items-start justify-between gap-4 w-full text-left flex-1"
               >
                 <div className="flex items-center md:w-full md:justify-between gap-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-amber-500/12 border border-amber-400/25 text-amber-300 flex items-center justify-center shrink-0 group-hover:bg-amber-500/20 transition-colors">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/12 border border-amber-400/25 text-amber-300 flex items-center justify-center shrink-0 group-hover:bg-amber-500/20 transition-colors">
                     <Target className="w-5 h-5" />
                   </div>
                   <div className="md:hidden">
-                    <h2 className="text-lg font-extrabold tracking-tight text-white uppercase leading-tight">
+                    <h2 className="text-base font-extrabold tracking-tight text-white uppercase leading-tight">
                       {lang === 'es' ? 'OBJETIVO' : 'TARGET HIT'}
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
@@ -877,14 +877,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500">
                     {lang === 'es' ? 'Precisión' : 'Best'}
                   </span>
-                  <span className="font-mono text-base sm:text-lg font-bold text-amber-300 tabular-nums">
+                  <span className="font-mono text-sm sm:text-lg font-bold text-amber-300 tabular-nums">
                     {Math.floor(records.target)}
                     <span className="text-xs opacity-65 ml-0.5">%</span>
                   </span>
                 </div>
               </button>
 
-              <div className="mt-3 pt-2.5 border-t border-white/6 flex items-center justify-between text-[11px] font-mono">
+              <div className="mt-2 pt-1.5 border-t border-white/6 flex items-center justify-between text-[11px] font-mono">
                 <span className="text-slate-500">{lang === 'es' ? 'Pista:' : 'Track:'}</span>
                 <button
                   type="button"
@@ -908,14 +908,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
           {/* COMPACT PRO MODES BAR (Racha Infinita · Pista Turbo · Duelo IA Fantasma) */}
           {playScope === 'solo' && (
-            <div className="grid grid-cols-3 gap-2.5 w-full mb-6">
+            <div className="grid grid-cols-3 gap-2.5 w-full mb-3">
               <button
                 onClick={() => {
                   audio.init();
                   audio.playCountdownGo();
                   onStartSoloMode('streak');
                 }}
-                className="group relative p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-orange-400/40 text-left transition-all"
+                className="group relative p-2.5 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-orange-400/40 text-left transition-all"
               >
                 <div className="flex flex-col items-start gap-1.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-orange-500/12 border border-orange-400/25 text-orange-300 flex items-center justify-center shrink-0">
@@ -939,7 +939,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playCountdownGo();
                   onStartSoloMode('pcg');
                 }}
-                className="group relative p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-emerald-400/40 text-left transition-all"
+                className="group relative p-2.5 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-emerald-400/40 text-left transition-all"
               >
                 <div className="flex flex-col items-start gap-1.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-400/25 text-emerald-300 flex items-center justify-center shrink-0">
@@ -963,7 +963,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playClick();
                   onOpenVersusAi();
                 }}
-                className="group relative p-3 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-violet-400/40 text-left transition-all"
+                className="group relative p-2.5 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-violet-400/40 text-left transition-all"
               >
                 <div className="flex flex-col items-start gap-1.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-violet-500/12 border border-violet-400/25 text-violet-300 flex items-center justify-center shrink-0">
@@ -984,8 +984,8 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           )}
 
           {/* ORIGINAL FOOTER (PARTIDAS · XP · RACHA + Invitar a un amigo) */}
-          <div className="mt-auto pt-3 border-t border-white/8 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-4 sm:gap-6 text-xs font-mono text-slate-400">
+          <div className="mt-auto pt-2.5 border-t border-white/8 flex flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-3 sm:gap-6 text-[11px] sm:text-xs font-mono text-slate-400">
               <div>
                 <span className="text-slate-500 mr-1.5">
                   {lang === 'es' ? 'PARTIDAS' : 'RUNS'}
@@ -1012,7 +1012,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
             <button
               onClick={handleInviteFriend}
-              className="w-full sm:w-auto h-11 px-5 flex items-center justify-center gap-2 text-xs font-semibold text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-xl transition-colors"
+              className="w-auto h-9 px-3.5 flex items-center justify-center gap-2 text-xs font-semibold shrink-0 text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-xl transition-colors"
             >
               <Share2 className="w-3.5 h-3.5 text-cyan-300" />
               <span>

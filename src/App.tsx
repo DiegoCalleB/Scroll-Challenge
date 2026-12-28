@@ -282,6 +282,7 @@ interface GameEngineState {
   pendingFinishAt: number;
   holeSinkAt: number;
   wasMoving: boolean;
+  prevSwipesLeft: number;
   cameraZoom: number;
   biomeIndex: number;
   odometerPulseUntil: number;
@@ -559,6 +560,7 @@ export default function App() {
     pendingFinishAt: 0,
     holeSinkAt: 0,
     wasMoving: false,
+    prevSwipesLeft: 1,
     cameraZoom: 1,
     biomeIndex: 0,
     odometerPulseUntil: 0,
@@ -840,6 +842,7 @@ export default function App() {
       st.pendingFinishAt = 0;
       st.holeSinkAt = 0;
       st.wasMoving = false;
+      st.prevSwipesLeft = st.swipesLeft;
       st.cameraZoom = 1;
       st.biomeIndex = 0;
       st.odometerPulseUntil = 0;
@@ -1831,6 +1834,10 @@ export default function App() {
               st.hasStarted &&
               !st.pointerActive
             ) {
+              // An attempt counts as launched when a swipe is spent, even
+              // if the flick was too gentle to pass the velocity threshold.
+              if (st.swipesLeft < st.prevSwipesLeft) st.wasMoving = true;
+              st.prevSwipesLeft = st.swipesLeft;
               if (st.velocity > 0.5) {
                 st.wasMoving = true;
               } else if (
