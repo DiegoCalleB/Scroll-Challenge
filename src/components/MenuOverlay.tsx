@@ -533,13 +533,13 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 audio.playClick();
                 onOpenProfile();
               }}
-              className="flex items-center gap-3 min-h-[44px] pr-3 rounded-xl hover:bg-white/[0.04] transition-colors text-left"
+              className="flex items-center gap-3 min-h-[44px] pr-3 rounded-xl hover:bg-white/[0.04] transition-colors text-left min-w-0"
             >
               <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/35 border-t-cyan-200/45 flex items-center justify-center font-mono font-bold text-sm text-cyan-300 shrink-0 shadow-[0_4px_14px_rgba(34,211,238,0.16)]">
                 {lvl.level}
               </div>
-              <div className="flex flex-col">
-                <span className="text-[11px] font-mono font-semibold tracking-[0.14em] text-slate-200 uppercase leading-none">
+              <div className="flex flex-col min-w-0">
+                <span className="text-[11px] font-mono font-semibold tracking-[0.14em] text-slate-200 uppercase leading-none truncate max-w-[34vw] sm:max-w-none">
                   {lang === 'es' ? `NIVEL ${lvl.level}` : `RANK ${lvl.level}`}
                   {user ? ' · GLOBAL' : ''}
                   {equippedTitle ? ` · ${equippedTitle}` : ''}
@@ -553,7 +553,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
               </div>
             </button>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 onClick={() => {
                   audio.init();
@@ -992,7 +992,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
           {/* ORIGINAL FOOTER (PARTIDAS · XP · RACHA + Invitar a un amigo) */}
           <div className="mt-auto pt-2.5 border-t border-white/8 flex flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-3 sm:gap-6 text-[11px] sm:text-xs font-mono text-slate-400">
+            <div className="flex items-center gap-2 sm:gap-6 text-[11px] sm:text-xs font-mono text-slate-400 min-w-0 flex-wrap">
               <div>
                 <span className="text-slate-500 mr-1.5">
                   {lang === 'es' ? 'PARTIDAS' : 'RUNS'}
@@ -1019,10 +1019,10 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
             <button
               onClick={handleInviteFriend}
-              className="w-auto h-9 px-3.5 flex items-center justify-center gap-2 text-xs font-semibold shrink-0 text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-xl transition-colors"
+              className="w-auto h-9 px-3 flex items-center justify-center gap-2 text-xs font-semibold shrink-0 text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-xl transition-colors"
             >
               <Share2 className="w-3.5 h-3.5 text-cyan-300" />
-              <span>
+              <span className="whitespace-nowrap">
                 {inviteCopied
                   ? lang === 'es'
                     ? '¡Enlace copiado!'
