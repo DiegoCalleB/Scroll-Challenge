@@ -128,13 +128,13 @@ export const ViralShareModal: React.FC<ViralShareModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04070e]/88 backdrop-blur-md p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04070e]/84 backdrop-blur-md p-4"
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="relative w-full max-w-md bg-[#090f1d] border border-white/10 rounded-3xl p-6 shadow-2xl text-white overflow-hidden max-h-[92vh] overflow-y-auto no-scrollbar">
+      <div className="relative w-full max-w-md glass-modal rounded-3xl p-6 text-white overflow-hidden max-h-[92vh] overflow-y-auto no-scrollbar">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/35 border-t-amber-200/40 flex items-center justify-center shrink-0">
               <Share2 className="w-5 h-5 text-amber-400" />
             </div>
             <div>
@@ -154,14 +154,14 @@ export const ViralShareModal: React.FC<ViralShareModalProps> = ({
               onClose();
             }}
             aria-label={lang === 'es' ? 'Cerrar' : 'Close'}
-            className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-300 hover:text-white transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-xl glass-chip hover:bg-white/[0.12] text-slate-300 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Score Card Preview */}
-        <div className="bg-[#0d1527] border border-white/10 rounded-2xl p-5 mb-4 text-center">
+        <div className="glass-surface rounded-2xl p-5 mb-4 text-center">
           <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-3">
             <span>{modeLabel}</span>
             <span className="inline-flex items-center gap-1 text-emerald-300">

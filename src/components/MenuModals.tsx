@@ -114,14 +114,14 @@ export const ProfileOverlay: React.FC<ProfileOverlayProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/90 backdrop-blur-lg p-3 sm:p-5"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/85 backdrop-blur-lg p-3 sm:p-5"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <motion.div
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="max-w-md w-full p-5 sm:p-6 border border-white/10 bg-[#090f1d] rounded-3xl max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl"
+        className="max-w-md w-full p-5 sm:p-6 glass-modal rounded-3xl max-h-[90vh] overflow-y-auto no-scrollbar"
       >
         <div className="flex items-center justify-between gap-3 mb-5">
           <div>
@@ -146,7 +146,7 @@ export const ProfileOverlay: React.FC<ProfileOverlayProps> = ({
         </div>
 
         {/* XP Progress */}
-        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/8 mb-4">
+        <div className="p-4 rounded-2xl glass-inset mb-4">
           <div className="flex items-center justify-between text-xs font-mono mb-2">
             <span className="text-white font-bold">
               {nickname}
@@ -368,13 +368,13 @@ export const HowToPlayOverlay: React.FC<{ lang: Language; onClose: () => void }>
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/90 backdrop-blur-lg p-4"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/85 backdrop-blur-lg p-4"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <motion.div
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="max-w-md w-full p-6 border border-white/10 bg-[#090f1d] rounded-3xl shadow-2xl"
+        className="max-w-md w-full p-6 glass-modal rounded-3xl"
       >
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
@@ -397,7 +397,7 @@ export const HowToPlayOverlay: React.FC<{ lang: Language; onClose: () => void }>
 
         <div className="space-y-3 mb-5">
           {items.map((it, idx) => (
-            <div key={idx} className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/8">
+            <div key={idx} className="p-3.5 rounded-2xl glass-inset">
               <div className="text-sm font-bold text-white mb-0.5">{it.title}</div>
               <div className="text-xs text-slate-400 leading-relaxed">{it.desc}</div>
             </div>
@@ -446,13 +446,13 @@ export const VersusAiModal: React.FC<VersusAiModalProps> = ({ lang, onStart, onC
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/90 backdrop-blur-lg p-4"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/85 backdrop-blur-lg p-4"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <motion.div
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="max-w-md w-full p-6 border border-white/10 bg-[#090f1d] rounded-3xl shadow-2xl"
+        className="max-w-md w-full p-6 glass-modal rounded-3xl"
       >
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
@@ -609,13 +609,13 @@ export const TargetConfigModal: React.FC<TargetConfigModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/90 backdrop-blur-lg p-4"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/85 backdrop-blur-lg p-4"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <motion.div
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="max-w-md w-full p-6 border border-white/10 bg-[#090f1d] rounded-3xl shadow-2xl"
+        className="max-w-md w-full p-6 glass-modal rounded-3xl"
       >
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
@@ -769,13 +769,13 @@ export const PartyConfigModal: React.FC<PartyConfigModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/90 backdrop-blur-lg p-3 sm:p-5"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/85 backdrop-blur-lg p-3 sm:p-5"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <motion.div
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="max-w-lg w-full p-5 sm:p-6 border border-white/10 bg-[#090f1d] rounded-3xl max-h-[90vh] flex flex-col shadow-2xl"
+        className="max-w-lg w-full p-5 sm:p-6 glass-modal rounded-3xl max-h-[90vh] flex flex-col"
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">

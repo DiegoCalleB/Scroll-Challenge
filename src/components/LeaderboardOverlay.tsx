@@ -102,14 +102,14 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/90 backdrop-blur-lg p-3 sm:p-5"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/85 backdrop-blur-lg p-3 sm:p-5"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <motion.div
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="max-w-2xl w-full p-5 sm:p-6 border border-white/10 bg-[#090f1d] rounded-3xl max-h-[88vh] flex flex-col shadow-2xl"
+        className="max-w-2xl w-full p-5 sm:p-6 glass-modal rounded-3xl max-h-[88vh] flex flex-col"
       >
         {/* Header */}
         <div className="flex justify-between items-center gap-3 mb-4">

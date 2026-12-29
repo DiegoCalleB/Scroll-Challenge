@@ -304,11 +304,11 @@ export const PartyResultsOverlay: React.FC<PartyResultsOverlayProps> = ({
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/92 backdrop-blur-md px-4 py-6 overflow-y-auto"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#04070e]/86 backdrop-blur-md px-4 py-6 overflow-y-auto"
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="flex flex-col items-center w-full max-w-md bg-[#090f1d] border border-white/10 rounded-3xl p-6 shadow-2xl my-auto">
-        <div className="w-12 h-12 rounded-2xl bg-amber-400/12 border border-amber-400/30 flex items-center justify-center text-amber-300 mb-3">
+      <div className="flex flex-col items-center w-full max-w-md glass-modal rounded-3xl p-6 my-auto">
+        <div className="w-12 h-12 rounded-2xl bg-amber-400/12 border border-amber-400/35 border-t-amber-200/45 flex items-center justify-center text-amber-300 mb-3 shadow-[0_6px_18px_rgba(251,191,36,0.16)]">
           <Crown className="w-6 h-6" />
         </div>
 

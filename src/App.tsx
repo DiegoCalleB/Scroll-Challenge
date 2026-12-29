@@ -700,17 +700,19 @@ export default function App() {
 
   const spawnBurst = useCallback((x: number, y: number, color: string, count: number = 22) => {
     const st = stateRef.current;
-    for (let i = 0; i < count; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 2.5 + Math.random() * 9.5;
+    // Refined fewer-but-brighter commercial particles for crisp additive glow & 60fps mobile budget
+    const refinedCount = Math.max(7, Math.round(count * 0.7));
+    for (let i = 0; i < refinedCount; i++) {
+      const ang = (i / refinedCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const spd = 2.4 + Math.random() * 8.6;
       st.particles.push({
         x,
         y,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 1.8,
+        vy: Math.sin(ang) * spd - 1.6,
         life: 1,
-        maxLife: 0.45 + Math.random() * 0.45,
-        size: 2 + Math.random() * 3.8,
+        maxLife: 0.42 + Math.random() * 0.38,
+        size: 1.8 + Math.random() * 3.0,
         color,
       });
     }
@@ -1406,24 +1408,35 @@ export default function App() {
 
     const createTurfPattern = (): CanvasPattern | null => {
       const off = document.createElement('canvas');
-      off.width = 96;
-      off.height = 96;
+      off.width = 128;
+      off.height = 128;
       const octx = off.getContext('2d');
       if (!octx) return null;
-      octx.clearRect(0, 0, 96, 96);
-      // 380 organic micro grass blades & dew specks
-      for (let i = 0; i < 380; i++) {
-        const gx = (Math.sin(i * 78.233) * 0.5 + 0.5) * 96;
-        const gy = (Math.cos(i * 45.164) * 0.5 + 0.5) * 96;
-        const isLight = i % 2 === 0;
-        octx.strokeStyle = isLight
-          ? 'rgba(110, 231, 183, 0.055)'
-          : 'rgba(2, 18, 9, 0.14)';
-        octx.lineWidth = 1;
+      octx.clearRect(0, 0, 128, 128);
+      // Velvety organic bentgrass micro-grain, directional blades & subtle sunlit dew specks
+      for (let i = 0; i < 520; i++) {
+        const gx = (Math.sin(i * 78.233) * 0.5 + 0.5) * 128;
+        const gy = (Math.cos(i * 45.164) * 0.5 + 0.5) * 128;
+        const mod = i % 5;
+        if (mod === 0) {
+          octx.strokeStyle = 'rgba(134, 239, 172, 0.068)';
+        } else if (mod === 1 || mod === 2) {
+          octx.strokeStyle = 'rgba(2, 20, 10, 0.145)';
+        } else {
+          octx.strokeStyle = 'rgba(16, 185, 129, 0.045)';
+        }
+        octx.lineWidth = mod === 0 ? 0.9 : 1.05;
         octx.beginPath();
         octx.moveTo(gx, gy);
-        octx.lineTo(gx + ((i % 3) - 1) * 1.4, gy - 3.2);
+        octx.lineTo(gx + ((i % 3) - 1) * 1.35, gy - (2.4 + (i % 3) * 0.7));
         octx.stroke();
+      }
+      // Subtle sunlit morning dew glints
+      octx.fillStyle = 'rgba(236, 253, 245, 0.08)';
+      for (let i = 0; i < 34; i++) {
+        const dx = (Math.sin(i * 113.7) * 0.5 + 0.5) * 128;
+        const dy = (Math.cos(i * 67.9) * 0.5 + 0.5) * 128;
+        octx.fillRect(dx, dy, 1.1, 1.1);
       }
       return ctx.createPattern(off, 'repeat');
     };
@@ -1431,13 +1444,57 @@ export default function App() {
     const carbonPattern = createCarbonPattern();
     const turfPattern = createTurfPattern();
 
-    // Parallax Atmospheric Bokeh Orbs
-    const bokehOrbs = Array.from({ length: 26 }, (_, i) => ({
+    // Cached Offscreen 64x64 Radial Glow Sprites (replaces expensive per-frame gradients & shadowBlur)
+    const glowSpriteCache = new Map<string, HTMLCanvasElement>();
+    const getGlowSprite = (colorKey: string): HTMLCanvasElement => {
+      const cached = glowSpriteCache.get(colorKey);
+      if (cached) return cached;
+      if (glowSpriteCache.size >= 24) {
+        const firstKey = glowSpriteCache.keys().next().value;
+        if (firstKey !== undefined) glowSpriteCache.delete(firstKey);
+      }
+      const off = document.createElement('canvas');
+      off.width = 64;
+      off.height = 64;
+      const octx = off.getContext('2d');
+      if (octx) {
+        const isRgbTriplet = colorKey.includes(',') && !colorKey.startsWith('#') && !colorKey.startsWith('rgb');
+        const g = octx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        if (isRgbTriplet) {
+          g.addColorStop(0, `rgba(${colorKey}, 0.92)`);
+          g.addColorStop(0.28, `rgba(${colorKey}, 0.42)`);
+          g.addColorStop(0.62, `rgba(${colorKey}, 0.11)`);
+          g.addColorStop(1, `rgba(${colorKey}, 0)`);
+        } else {
+          g.addColorStop(0, colorKey);
+          g.addColorStop(0.32, colorKey);
+          g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        }
+        octx.fillStyle = g;
+        octx.fillRect(0, 0, 64, 64);
+      }
+      glowSpriteCache.set(colorKey, off);
+      return off;
+    };
+
+    // Deep-Layer Parallax Horizon Monoliths / Atmospheric Light Columns
+    const parallaxPillars = Array.from({ length: 10 }, (_, i) => ({
+      side: i % 2 === 0 ? -1 : 1,
+      offsetFrac: 0.12 + ((i * 19) % 36) / 100,
+      yOffset: i * 145,
+      w: 18 + (i % 4) * 14,
+      h: 95 + (i % 3) * 65,
+      parallax: 0.08 + (i % 3) * 0.04,
+      alpha: 0.032 + (i % 3) * 0.016,
+    }));
+
+    // Parallax Atmospheric Bokeh Orbs (fewer, larger, deeper-layered via cached drawImage sprites)
+    const bokehOrbs = Array.from({ length: 18 }, (_, i) => ({
       xFrac: (Math.sin(i * 19.13) * 0.5 + 0.5),
-      yOffset: i * 67,
-      radius: 18 + (i % 6) * 16,
-      parallax: 0.18 + (i % 5) * 0.14,
-      alpha: 0.035 + (i % 4) * 0.018,
+      yOffset: i * 94,
+      radius: 26 + (i % 5) * 20,
+      parallax: 0.14 + (i % 5) * 0.12,
+      alpha: 0.06 + (i % 4) * 0.028,
       hueShift: i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 2,
     }));
 
@@ -2061,32 +2118,37 @@ export default function App() {
         const stripePx = 64;
         const scrollPx = (effectiveDepth * PIXELS_PER_CM) % (stripePx * 2);
 
-        // 1. Deep Rough Outer Perimeter Base
-        ctx.fillStyle = '#04190b';
+        // 1. Deep Rough Outer Perimeter Base with subtle depth gradient
+        const roughGrad = ctx.createLinearGradient(0, 0, W, 0);
+        roughGrad.addColorStop(0, '#021107');
+        roughGrad.addColorStop(0.5, '#051f0e');
+        roughGrad.addColorStop(1, '#021107');
+        ctx.fillStyle = roughGrad;
         ctx.fillRect(0, 0, W, H);
 
-        // 2. Scrolling Golden Sand Bunkers & Pine Canopy Shadows in Outer Rough
+        // 2. Scrolling Golden Sand Bunkers with recessed turf lip in Outer Rough
         const bunkerPeriod = 520;
         const bunkerScroll = (effectiveDepth * PIXELS_PER_CM) % bunkerPeriod;
         for (let by = -bunkerPeriod + bunkerScroll; by < H + bunkerPeriod; by += bunkerPeriod) {
           // Left rough sand bunker
           if (trackLeft > 42) {
             ctx.save();
-            ctx.fillStyle = '#1c1917';
+            ctx.fillStyle = '#020d06';
             ctx.beginPath();
-            ctx.ellipse(trackLeft * 0.35, by + 130, Math.min(46, trackLeft * 0.45), 76, 0.18, 0, Math.PI * 2);
+            ctx.ellipse(trackLeft * 0.35, by + 129, Math.min(47, trackLeft * 0.46), 77, 0.18, 0, Math.PI * 2);
             ctx.fill();
             const sandGrad = ctx.createRadialGradient(
               trackLeft * 0.38,
-              by + 134,
-              6,
+              by + 136,
+              5,
               trackLeft * 0.35,
-              by + 130,
+              by + 131,
               74
             );
-            sandGrad.addColorStop(0, '#fde68a');
-            sandGrad.addColorStop(0.7, '#d97706');
-            sandGrad.addColorStop(1, '#78350f');
+            sandGrad.addColorStop(0, '#fef3c7');
+            sandGrad.addColorStop(0.58, '#e5a95c');
+            sandGrad.addColorStop(0.88, '#a16207');
+            sandGrad.addColorStop(1, '#451a03');
             ctx.fillStyle = sandGrad;
             ctx.beginPath();
             ctx.ellipse(trackLeft * 0.35, by + 134, Math.min(40, trackLeft * 0.39), 68, 0.18, 0, Math.PI * 2);
@@ -2097,14 +2159,15 @@ export default function App() {
           if (W - trackRight > 42) {
             const rx = trackRight + (W - trackRight) * 0.65;
             ctx.save();
-            ctx.fillStyle = '#1c1917';
+            ctx.fillStyle = '#020d06';
             ctx.beginPath();
-            ctx.ellipse(rx, by + 360, Math.min(46, (W - trackRight) * 0.45), 82, -0.15, 0, Math.PI * 2);
+            ctx.ellipse(rx, by + 359, Math.min(47, (W - trackRight) * 0.46), 83, -0.15, 0, Math.PI * 2);
             ctx.fill();
-            const sandGrad2 = ctx.createRadialGradient(rx - 4, by + 364, 6, rx, by + 360, 78);
-            sandGrad2.addColorStop(0, '#fde68a');
-            sandGrad2.addColorStop(0.7, '#d97706');
-            sandGrad2.addColorStop(1, '#78350f');
+            const sandGrad2 = ctx.createRadialGradient(rx - 4, by + 366, 5, rx, by + 361, 78);
+            sandGrad2.addColorStop(0, '#fef3c7');
+            sandGrad2.addColorStop(0.58, '#e5a95c');
+            sandGrad2.addColorStop(0.88, '#a16207');
+            sandGrad2.addColorStop(1, '#451a03');
             ctx.fillStyle = sandGrad2;
             ctx.beginPath();
             ctx.ellipse(rx, by + 364, Math.min(40, (W - trackRight) * 0.39), 74, -0.15, 0, Math.PI * 2);
@@ -2113,55 +2176,79 @@ export default function App() {
           }
         }
 
-        // 3. Manicured Intermediate Apron Fringe Collar (14px border around fairway)
-        const collarW = 14;
-        ctx.fillStyle = '#072812';
+        // 3. Manicured Intermediate Apron Fringe Collar (16px border with recessed rough drop shadow)
+        const collarW = 16;
+        ctx.fillStyle = '#062612';
         ctx.fillRect(trackLeft - collarW, 0, trackWidth + collarW * 2, H);
 
-        // 4. Alternating Mowed Lush Championship Bentgrass Fairway Stripes
+        // 4. Alternating Mowed Lush Championship Bentgrass Fairway Stripes (hoisted zero-alloc sheen gradients)
+        const sheenEven = ctx.createLinearGradient(trackLeft, 0, trackRight, 0);
+        sheenEven.addColorStop(0, 'rgba(2, 24, 12, 0.28)');
+        sheenEven.addColorStop(0.18, 'rgba(16, 185, 129, 0.03)');
+        sheenEven.addColorStop(0.45, 'rgba(134, 239, 172, 0.075)');
+        sheenEven.addColorStop(0.82, 'rgba(16, 185, 129, 0.025)');
+        sheenEven.addColorStop(1, 'rgba(2, 24, 12, 0.28)');
+
+        const sheenOdd = ctx.createLinearGradient(trackLeft, 0, trackRight, 0);
+        sheenOdd.addColorStop(0, 'rgba(2, 24, 12, 0.24)');
+        sheenOdd.addColorStop(0.22, 'rgba(255, 255, 255, 0.02)');
+        sheenOdd.addColorStop(0.55, 'rgba(187, 247, 208, 0.095)');
+        sheenOdd.addColorStop(0.84, 'rgba(52, 211, 153, 0.03)');
+        sheenOdd.addColorStop(1, 'rgba(2, 24, 12, 0.24)');
+
         for (let y = -stripePx * 2 + scrollPx; y < H + stripePx * 2; y += stripePx) {
           const stripeIndex = Math.round((y - scrollPx) / stripePx);
-          ctx.fillStyle = stripeIndex % 2 === 0 ? '#0b381b' : '#0f4723';
+          const isEven = Math.abs(stripeIndex) % 2 === 0;
+          ctx.fillStyle = isEven ? '#0a361a' : '#114d26';
           ctx.fillRect(trackLeft, y, trackWidth, stripePx);
 
-          // Anisotropic grass blade sheen directional reflection
-          const sheen = ctx.createLinearGradient(trackLeft, y, trackRight, y);
-          sheen.addColorStop(0, 'rgba(16, 185, 129, 0.01)');
-          sheen.addColorStop(
-            0.35,
-            stripeIndex % 2 === 0 ? 'rgba(110, 231, 183, 0.065)' : 'rgba(255, 255, 255, 0.035)'
-          );
-          sheen.addColorStop(
-            0.65,
-            stripeIndex % 2 === 0 ? 'rgba(52, 211, 153, 0.05)' : 'rgba(16, 185, 129, 0.025)'
-          );
-          sheen.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
-          ctx.fillStyle = sheen;
+          // Anisotropic rolled-turf directional sheen
+          ctx.fillStyle = isEven ? sheenEven : sheenOdd;
           ctx.fillRect(trackLeft, y, trackWidth, stripePx);
+
+          // Crisp subtle mowing-roller seam line between bands
+          ctx.fillStyle = isEven ? 'rgba(167, 243, 208, 0.045)' : 'rgba(2, 16, 8, 0.14)';
+          ctx.fillRect(trackLeft, y, trackWidth, 1.5);
         }
 
         // 5. Procedural Micro-Blade Organic Turf Texture Overlay (scrolled with depth)
         if (turfPattern) {
           ctx.save();
-          const turfShift = (effectiveDepth * PIXELS_PER_CM) % 96;
+          const turfShift = (effectiveDepth * PIXELS_PER_CM) % 128;
           ctx.translate(0, turfShift);
           ctx.fillStyle = turfPattern;
-          ctx.fillRect(trackLeft - collarW, -turfShift - 96, trackWidth + collarW * 2, H + 192);
+          ctx.fillRect(trackLeft - collarW, -turfShift - 128, trackWidth + collarW * 2, H + 256);
           ctx.restore();
         }
 
-        // 6. Golden-Hour Stadium Sun-Ray Spotlight & Ambient Vignette
+        // Soft inner edge drop-depth along left & right fairway boundaries
+        const leftEdgeShadow = ctx.createLinearGradient(trackLeft - collarW, 0, trackLeft + 18, 0);
+        leftEdgeShadow.addColorStop(0, 'rgba(2, 12, 6, 0.42)');
+        leftEdgeShadow.addColorStop(0.55, 'rgba(2, 12, 6, 0.16)');
+        leftEdgeShadow.addColorStop(1, 'rgba(2, 12, 6, 0)');
+        ctx.fillStyle = leftEdgeShadow;
+        ctx.fillRect(trackLeft - collarW, 0, collarW + 18, H);
+
+        const rightEdgeShadow = ctx.createLinearGradient(trackRight + collarW, 0, trackRight - 18, 0);
+        rightEdgeShadow.addColorStop(0, 'rgba(2, 12, 6, 0.42)');
+        rightEdgeShadow.addColorStop(0.55, 'rgba(2, 12, 6, 0.16)');
+        rightEdgeShadow.addColorStop(1, 'rgba(2, 12, 6, 0)');
+        ctx.fillStyle = rightEdgeShadow;
+        ctx.fillRect(trackRight - 18, 0, collarW + 18, H);
+
+        // 6. Golden-Hour Stadium Sun-Ray Key Light & Rich Edge Vignette
         const sunGlow = ctx.createRadialGradient(
-          W * 0.5,
-          reticleY - 90,
-          20,
+          W * 0.44,
+          reticleY - 120,
+          18,
           W * 0.5,
           reticleY,
-          Math.max(W, H) * 0.65
+          Math.max(W, H) * 0.72
         );
-        sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.075)');
-        sunGlow.addColorStop(0.45, 'rgba(52, 211, 153, 0.03)');
-        sunGlow.addColorStop(1, 'rgba(2, 10, 5, 0.48)');
+        sunGlow.addColorStop(0, 'rgba(254, 243, 199, 0.105)');
+        sunGlow.addColorStop(0.38, 'rgba(52, 211, 153, 0.035)');
+        sunGlow.addColorStop(0.75, 'rgba(2, 12, 6, 0.24)');
+        sunGlow.addColorStop(1, 'rgba(1, 8, 4, 0.62)');
         ctx.fillStyle = sunGlow;
         ctx.fillRect(0, 0, W, H);
 
@@ -2170,16 +2257,17 @@ export default function App() {
         if (holeY < reticleY) {
           const aimTop = Math.max(0, holeY);
           const aimGrad = ctx.createLinearGradient(0, aimTop, 0, reticleY);
-          aimGrad.addColorStop(0, 'rgba(52, 211, 153, 0.16)');
-          aimGrad.addColorStop(0.5, 'rgba(52, 211, 153, 0.07)');
-          aimGrad.addColorStop(1, 'rgba(52, 211, 153, 0.02)');
+          aimGrad.addColorStop(0, 'rgba(110, 231, 183, 0.18)');
+          aimGrad.addColorStop(0.5, 'rgba(52, 211, 153, 0.075)');
+          aimGrad.addColorStop(1, 'rgba(52, 211, 153, 0.015)');
           ctx.fillStyle = aimGrad;
           ctx.fillRect(W / 2 - 18, aimTop, 36, reticleY - aimTop);
 
           // Subtle animated chevron arrows inside the putting aim line
           const chevShift = (now * 0.04) % 28;
-          ctx.strokeStyle = 'rgba(110, 231, 183, 0.25)';
+          ctx.strokeStyle = 'rgba(167, 243, 208, 0.28)';
           ctx.lineWidth = 1.5;
+          ctx.lineCap = 'round';
           for (let cy = reticleY - 24 - chevShift; cy > aimTop + 26; cy -= 28) {
             ctx.beginPath();
             ctx.moveTo(W / 2 - 7, cy + 4);
@@ -2215,9 +2303,9 @@ export default function App() {
           ctx.restore();
         }
 
-        // Crisp Chalk Fairway & Collar Borders
-        ctx.strokeStyle = 'rgba(167, 243, 208, 0.28)';
-        ctx.lineWidth = 2;
+        // Crisp Chalk Fairway & Collar Borders with subtle light catch
+        ctx.strokeStyle = 'rgba(167, 243, 208, 0.30)';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(trackLeft, 0);
         ctx.lineTo(trackLeft, H);
@@ -2244,25 +2332,25 @@ export default function App() {
           const y = reticleY - (cm - effectiveDepth) * PIXELS_PER_CM;
           if (y < -20 || y > H + 20) continue;
           const isMajor10 = cm % 10 === 0;
-          ctx.strokeStyle = isMajor10 ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.07)';
+          ctx.strokeStyle = isMajor10 ? 'rgba(236, 253, 245, 0.19)' : 'rgba(236, 253, 245, 0.065)';
           ctx.lineWidth = isMajor10 ? 1.2 : 1;
           ctx.beginPath();
           ctx.moveTo(trackLeft + (isMajor10 ? 12 : 28), y);
           ctx.lineTo(trackRight - (isMajor10 ? 12 : 28), y);
           ctx.stroke();
           if (isMajor10) {
-            ctx.fillStyle = 'rgba(209, 250, 229, 0.58)';
+            ctx.fillStyle = 'rgba(209, 250, 229, 0.64)';
             ctx.fillText(`${cm} cm`, trackRight - 18, y - 10);
           }
         }
 
-        // 9. Photoreal 3D Golf Cup, Topological Slope Rings & Animated Cloth Flagstick
+        // 9. Photoreal 3D Golf Cup (Inner Shadow + Sunlit Rim Light), Slope Rings & Shaded Cloth Flagstick
         const tolRadiusPx = st.targetDepth * ((100 - TARGET_HIT_THRESHOLD) / 100) * PIXELS_PER_CM;
 
         if (holeY > -240 && holeY < H + 240) {
           // Topological Broadcast Green Contour Rings around the hole
           for (const mult of [1.45, 1.95]) {
-            ctx.strokeStyle = 'rgba(110, 231, 183, 0.08)';
+            ctx.strokeStyle = 'rgba(110, 231, 183, 0.085)';
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.ellipse(
@@ -2287,7 +2375,7 @@ export default function App() {
             Math.max(40, tolRadiusPx)
           );
           halo.addColorStop(0, 'rgba(16, 185, 129, 0.44)');
-          halo.addColorStop(0.7, 'rgba(16, 185, 129, 0.16)');
+          halo.addColorStop(0.68, 'rgba(16, 185, 129, 0.14)');
           halo.addColorStop(1, 'rgba(16, 185, 129, 0)');
           ctx.fillStyle = halo;
           ctx.beginPath();
@@ -2297,53 +2385,95 @@ export default function App() {
           // Tolerance Ring Dashed Perimeter
           ctx.save();
           ctx.strokeStyle = 'rgba(110, 231, 183, 0.62)';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 1.6;
           ctx.setLineDash([7, 5]);
           ctx.beginPath();
           ctx.arc(W / 2, holeY, Math.max(26, tolRadiusPx), 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
 
-          // Bevelled Turf Lip Shadow
-          ctx.fillStyle = '#041409';
+          // Soft Recessed Turf Depression Shadow around Cup Perimeter
+          const lipHalo = ctx.createRadialGradient(W / 2, holeY, 19, W / 2, holeY, 31);
+          lipHalo.addColorStop(0, 'rgba(1, 10, 4, 0.72)');
+          lipHalo.addColorStop(0.55, 'rgba(2, 16, 8, 0.34)');
+          lipHalo.addColorStop(1, 'rgba(2, 16, 8, 0)');
+          ctx.fillStyle = lipHalo;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 24.5, 0, Math.PI * 2);
+          ctx.arc(W / 2, holeY, 31, 0, Math.PI * 2);
           ctx.fill();
 
-          // Recessed White PVC Cup Liner
-          ctx.fillStyle = '#e2e8f0';
+          // Sharp Cut-Turf Rim Bevel (darker top-left cut wall, sunlit bottom-right catch edge)
+          const cutRim = ctx.createLinearGradient(W / 2 - 22, holeY - 22, W / 2 + 22, holeY + 22);
+          cutRim.addColorStop(0, '#020c05');
+          cutRim.addColorStop(0.5, '#072411');
+          cutRim.addColorStop(1, '#34d399');
+          ctx.fillStyle = cutRim;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 21.5, 0, Math.PI * 2);
+          ctx.arc(W / 2, holeY, 24.4, 0, Math.PI * 2);
           ctx.fill();
 
-          // Deep 3D Cup Interior Shadow Gradient
-          const cupInterior = ctx.createRadialGradient(W / 2, holeY + 4, 2, W / 2, holeY, 21);
-          cupInterior.addColorStop(0, '#010502');
-          cupInterior.addColorStop(0.78, '#030d06');
-          cupInterior.addColorStop(1, '#1e293b');
+          // Recessed White PVC Cup Liner with directional cylindrical lighting
+          const pvcLiner = ctx.createLinearGradient(W / 2 - 20, holeY - 20, W / 2 + 20, holeY + 20);
+          pvcLiner.addColorStop(0, '#64748b');
+          pvcLiner.addColorStop(0.42, '#cbd5e1');
+          pvcLiner.addColorStop(0.82, '#f8fafc');
+          pvcLiner.addColorStop(1, '#ffffff');
+          ctx.fillStyle = pvcLiner;
+          ctx.beginPath();
+          ctx.arc(W / 2, holeY, 21.8, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Deep 3D Conical Cup Interior Shadow Gradient (offset down-right for top-left key light)
+          const cupInterior = ctx.createRadialGradient(W / 2 - 3, holeY - 2, 2, W / 2 + 2, holeY + 2, 21);
+          cupInterior.addColorStop(0, '#010302');
+          cupInterior.addColorStop(0.62, '#020804');
+          cupInterior.addColorStop(0.86, '#0f172a');
+          cupInterior.addColorStop(1, '#334155');
           ctx.fillStyle = cupInterior;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY + 1.5, 19.8, 0, Math.PI * 2);
+          ctx.arc(W / 2, holeY + 1.4, 19.6, 0, Math.PI * 2);
           ctx.fill();
 
-          // Metallic Brass Pin Ferrule at Center of Cup
-          ctx.fillStyle = '#94a3b8';
+          // Crisp Sunlit Rim-Light Arc on Bottom-Right Cup Lip
+          ctx.save();
+          ctx.strokeStyle = 'rgba(236, 253, 245, 0.58)';
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY + 2, 4, 0, Math.PI * 2);
+          ctx.arc(W / 2, holeY, 23.2, -0.15, Math.PI * 0.65);
+          ctx.stroke();
+          // Subtle Dark Inner Top-Left Rim Occlusion
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.68)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(W / 2, holeY + 0.6, 20.1, Math.PI * 0.88, Math.PI * 1.75);
+          ctx.stroke();
+          ctx.restore();
+
+          // Polished Metallic Pin Ferrule Socket at Center of Cup
+          const ferruleGrad = ctx.createRadialGradient(W / 2 - 1, holeY + 1, 0.5, W / 2, holeY + 2, 4.4);
+          ferruleGrad.addColorStop(0, '#f8fafc');
+          ferruleGrad.addColorStop(0.55, '#94a3b8');
+          ferruleGrad.addColorStop(1, '#1e293b');
+          ctx.fillStyle = ferruleGrad;
+          ctx.beginPath();
+          ctx.arc(W / 2, holeY + 2, 4.2, 0, Math.PI * 2);
           ctx.fill();
 
           // Soft Ground Shadow of Flagstick & Waving Flag
           const wave1 = Math.sin(now * 0.0065) * 4.2;
           const wave2 = Math.cos(now * 0.009) * 3.0;
           ctx.save();
-          ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
-          ctx.lineWidth = 4;
+          const shadowPoleGrad = ctx.createLinearGradient(W / 2, holeY + 2, W / 2 + 54, holeY - 28);
+          shadowPoleGrad.addColorStop(0, 'rgba(0, 0, 0, 0.44)');
+          shadowPoleGrad.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
+          ctx.strokeStyle = shadowPoleGrad;
+          ctx.lineWidth = 4.2;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(W / 2, holeY + 2);
           ctx.lineTo(W / 2 + 48, holeY - 26);
           ctx.stroke();
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
           ctx.beginPath();
           ctx.moveTo(W / 2 + 48, holeY - 26);
           ctx.lineTo(W / 2 + 76, holeY - 18 + wave1 * 0.4);
@@ -2352,25 +2482,22 @@ export default function App() {
           ctx.fill();
           ctx.restore();
 
-          // Tournament Striped Fiberglass Flagstick
-          const poleGrad = ctx.createLinearGradient(W / 2 - 2, holeY, W / 2 + 2, holeY);
-          poleGrad.addColorStop(0, '#cbd5e1');
-          poleGrad.addColorStop(0.5, '#ffffff');
-          poleGrad.addColorStop(1, '#64748b');
+          // Tournament Cylindrical Shaded Fiberglass Flagstick
+          const poleGrad = ctx.createLinearGradient(W / 2 - 2.2, holeY, W / 2 + 2.2, holeY);
+          poleGrad.addColorStop(0, '#94a3b8');
+          poleGrad.addColorStop(0.38, '#ffffff');
+          poleGrad.addColorStop(0.75, '#cbd5e1');
+          poleGrad.addColorStop(1, '#475569');
           ctx.strokeStyle = poleGrad;
           ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(W / 2, holeY + 2);
           ctx.lineTo(W / 2, holeY - 94);
           ctx.stroke();
 
-          // Multi-Fold Cloth-Simulated Pennant Flag
-          const flagGrad = ctx.createLinearGradient(W / 2, holeY - 92, W / 2 + 46, holeY - 76);
-          flagGrad.addColorStop(0, '#dc2626');
-          flagGrad.addColorStop(0.45, '#fb7185');
-          flagGrad.addColorStop(0.75, '#ef4444');
-          flagGrad.addColorStop(1, '#991b1b');
-          ctx.fillStyle = flagGrad;
+          // Multi-Fold Cloth-Simulated Pennant Flag with Dynamic Sunlit Ridge & Fold Shading
+          ctx.save();
           ctx.beginPath();
           ctx.moveTo(W / 2, holeY - 93);
           ctx.bezierCurveTo(
@@ -2378,17 +2505,68 @@ export default function App() {
             holeY - 94 + wave1,
             W / 2 + 30,
             holeY - 80 - wave2,
-            W / 2 + 46,
+            W / 2 + 47,
             holeY - 79 + wave1
           );
           ctx.quadraticCurveTo(W / 2 + 24, holeY - 68 - wave2, W / 2, holeY - 65);
           ctx.closePath();
+
+          // Base crimson-to-ruby fabric gradient
+          const foldShift = 0.32 + 0.14 * Math.sin(now * 0.0065);
+          const flagGrad = ctx.createLinearGradient(W / 2, holeY - 93, W / 2 + 47, holeY - 74);
+          flagGrad.addColorStop(0, '#b91c1c');
+          flagGrad.addColorStop(Math.max(0.12, foldShift - 0.14), '#ef4444');
+          flagGrad.addColorStop(foldShift, '#fda4af');
+          flagGrad.addColorStop(Math.min(0.86, foldShift + 0.18), '#dc2626');
+          flagGrad.addColorStop(1, '#7f1d1d');
+          ctx.fillStyle = flagGrad;
           ctx.fill();
 
-          // Gold Finial Ball on Top of Flagstick
-          ctx.fillStyle = '#fbbf24';
+          // Clipped internal cloth fold trough shadow & sunlit crest highlight
+          ctx.clip();
+          const foldShadowGrad = ctx.createLinearGradient(W / 2, holeY - 94, W / 2, holeY - 65);
+          foldShadowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+          foldShadowGrad.addColorStop(0.32, 'rgba(255, 255, 255, 0)');
+          foldShadowGrad.addColorStop(0.78, 'rgba(69, 10, 10, 0.28)');
+          foldShadowGrad.addColorStop(1, 'rgba(69, 10, 10, 0.52)');
+          ctx.fillStyle = foldShadowGrad;
+          ctx.fillRect(W / 2, holeY - 98, 52, 38);
+
+          // Soft specular fold wave band moving across fabric
+          const waveCrestX = W / 2 + 18 + wave1 * 1.6;
+          const crestGrad = ctx.createLinearGradient(waveCrestX - 9, 0, waveCrestX + 9, 0);
+          crestGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+          crestGrad.addColorStop(0.5, 'rgba(255, 241, 242, 0.26)');
+          crestGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = crestGrad;
+          ctx.fillRect(waveCrestX - 9, holeY - 98, 18, 38);
+          ctx.restore();
+
+          // Subtle sunlit stitched top edge highlight on pennant
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 228, 230, 0.52)';
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY - 95, 3.2, 0, Math.PI * 2);
+          ctx.moveTo(W / 2 + 1, holeY - 92.5);
+          ctx.bezierCurveTo(
+            W / 2 + 16,
+            holeY - 93.5 + wave1,
+            W / 2 + 30,
+            holeY - 79.5 - wave2,
+            W / 2 + 46,
+            holeY - 78.5 + wave1
+          );
+          ctx.stroke();
+          ctx.restore();
+
+          // Specular Gold Finial Ball on Top of Flagstick
+          const finialGrad = ctx.createRadialGradient(W / 2 - 1, holeY - 96, 0.5, W / 2, holeY - 95, 3.6);
+          finialGrad.addColorStop(0, '#fef9c3');
+          finialGrad.addColorStop(0.55, '#fbbf24');
+          finialGrad.addColorStop(1, '#92400e');
+          ctx.fillStyle = finialGrad;
+          ctx.beginPath();
+          ctx.arc(W / 2, holeY - 95, 3.5, 0, Math.PI * 2);
           ctx.fill();
 
           // Target Distance Readout
@@ -2412,12 +2590,15 @@ export default function App() {
             const by = reticleY - (sc.depth - effectiveDepth) * PIXELS_PER_CM;
 
             if (by >= -30 && by <= H + 30) {
-              ctx.fillStyle = 'rgba(0,0,0,0.38)';
+              const pShad = ctx.createRadialGradient(bx + 3, by + 5, 1, bx + 3, by + 5, 11);
+              pShad.addColorStop(0, 'rgba(0, 0, 0, 0.44)');
+              pShad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              ctx.fillStyle = pShad;
               ctx.beginPath();
-              ctx.ellipse(bx + 3, by + 5, 9.5, 5.5, 0, 0, Math.PI * 2);
+              ctx.ellipse(bx + 3, by + 5, 11, 6.5, 0, 0, Math.PI * 2);
               ctx.fill();
 
-              const bg = ctx.createRadialGradient(bx - 3, by - 3, 2, bx, by, 10);
+              const bg = ctx.createRadialGradient(bx - 3, by - 3, 1.5, bx, by, 10);
               bg.addColorStop(0, '#ffffff');
               bg.addColorStop(0.35, bCol);
               bg.addColorStop(1, '#0f172a');
@@ -2426,8 +2607,8 @@ export default function App() {
               ctx.arc(bx, by, 9.5, 0, Math.PI * 2);
               ctx.fill();
 
-              ctx.strokeStyle = '#ffffff';
-              ctx.lineWidth = 1.5;
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+              ctx.lineWidth = 1.3;
               ctx.stroke();
 
               ctx.font = '700 10px "JetBrains Mono", monospace';
@@ -2454,21 +2635,30 @@ export default function App() {
           });
         }
 
-        // 11. GHOST AI RIVAL GOLF BALL
+        // 11. GHOST AI RIVAL GOLF BALL (fast cached additive glow instead of shadowBlur)
         if (st.isVersusAi) {
           const g = ghostRef.current.getState();
           const gx = W / 2 + 44;
           const gy = reticleY - (g.depth - effectiveDepth) * PIXELS_PER_CM;
           if (gy >= -30 && gy <= H + 30) {
             ctx.save();
-            ctx.shadowColor = '#a855f7';
-            ctx.shadowBlur = 14;
-            ctx.fillStyle = 'rgba(168, 85, 247, 0.92)';
+            ctx.globalCompositeOperation = 'lighter';
+            const ghostGlow = getGlowSprite('168, 85, 247');
+            ctx.globalAlpha = 0.55;
+            ctx.drawImage(ghostGlow, gx - 24, gy - 24, 48, 48);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 1;
+
+            const ghostBallGrad = ctx.createRadialGradient(gx - 3.5, gy - 3.5, 1.5, gx, gy, 10.5);
+            ghostBallGrad.addColorStop(0, '#f5f3ff');
+            ghostBallGrad.addColorStop(0.45, '#a855f7');
+            ghostBallGrad.addColorStop(1, '#4c1d95');
+            ctx.fillStyle = ghostBallGrad;
             ctx.beginPath();
             ctx.arc(gx, gy, 10.5, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = '#f3e8ff';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 1.8;
             ctx.stroke();
             ctx.font = '700 10px "JetBrains Mono", monospace';
             ctx.textAlign = 'center';
@@ -2508,40 +2698,92 @@ export default function App() {
         const shadowOffset =
           (isBallHoled ? 1.5 : Math.min(11, 4 + st.velocity * 0.15)) * (1 - sinkP * 0.8);
 
-        // Cup Rim Glint during dramatic Lip-Out
+        // Cup Rim Glint during dramatic Lip-Out (fast 2-pass additive bloom)
         if (isLipOut && holeY > -40 && holeY < H + 40) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-          ctx.shadowColor = '#fde68a';
-          ctx.shadowBlur = 12;
-          ctx.lineWidth = 2.4;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(253, 230, 138, 0.35)';
+          ctx.lineWidth = 7;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(W / 2, holeY, 21.5, -Math.PI * 0.35, Math.PI * 0.25);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.arc(W / 2, holeY, 21.5, -Math.PI * 0.35, Math.PI * 0.25);
           ctx.stroke();
           ctx.restore();
         }
 
-        // Ambient Occlusion Contact Shadow + Velocity Drop Shadow
+        // Elegant Fading Rolling Motion Wake Behind the Golf Ball
+        if (!isBallHoled && effectiveVel > 0.45) {
+          const wakeNorm = Math.min(1, effectiveVel / 34);
+          const wakeLen = 24 + wakeNorm * 118;
+          ctx.save();
+          const wakeGrad = ctx.createLinearGradient(ballX, ballY + 4, ballX, ballY + wakeLen);
+          wakeGrad.addColorStop(0, `rgba(236, 253, 245, ${0.26 + wakeNorm * 0.24})`);
+          wakeGrad.addColorStop(0.35, `rgba(110, 231, 183, ${0.14 + wakeNorm * 0.12})`);
+          wakeGrad.addColorStop(1, 'rgba(110, 231, 183, 0)');
+          ctx.fillStyle = wakeGrad;
+          ctx.beginPath();
+          ctx.moveTo(ballX - ballR * 0.68, ballY + 3);
+          ctx.quadraticCurveTo(ballX - ballR * 0.32, ballY + wakeLen * 0.55, ballX, ballY + wakeLen);
+          ctx.quadraticCurveTo(ballX + ballR * 0.32, ballY + wakeLen * 0.55, ballX + ballR * 0.68, ballY + 3);
+          ctx.closePath();
+          ctx.fill();
+
+          // Delicate crisp sunlit inner wake core
+          const coreWakeGrad = ctx.createLinearGradient(ballX, ballY + 5, ballX, ballY + wakeLen * 0.62);
+          coreWakeGrad.addColorStop(0, `rgba(255, 255, 255, ${0.28 * wakeNorm})`);
+          coreWakeGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = coreWakeGrad;
+          ctx.beginPath();
+          ctx.moveTo(ballX - ballR * 0.24, ballY + 5);
+          ctx.lineTo(ballX, ballY + wakeLen * 0.62);
+          ctx.lineTo(ballX + ballR * 0.24, ballY + 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Dual-Layer Soft Shadow under the Ball (Diffused Directional Cast + Tight Contact AO)
         ctx.save();
         if (sinkP > 0.7) ctx.globalAlpha = 1 - ((sinkP - 0.7) / 0.3) * 0.9;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+        const castX = ballX + 4.5;
+        const castY = ballY + shadowOffset + 1;
+        const castGrad = ctx.createRadialGradient(castX, castY, 2, castX, castY, ballR * 1.42);
+        castGrad.addColorStop(0, 'rgba(1, 12, 5, 0.48)');
+        castGrad.addColorStop(0.55, 'rgba(1, 12, 5, 0.22)');
+        castGrad.addColorStop(1, 'rgba(1, 12, 5, 0)');
+        ctx.fillStyle = castGrad;
         ctx.beginPath();
-        ctx.ellipse(ballX + 4, ballY + shadowOffset, ballR * 1.02, ballR * 0.64, 0, 0, Math.PI * 2);
+        ctx.ellipse(castX, castY, ballR * 1.42, ballR * 0.92, 0.08, 0, Math.PI * 2);
         ctx.fill();
 
-        // 3D Spherical Urethane Cover Shading
+        const aoGrad = ctx.createRadialGradient(ballX + 1.5, ballY + 3.5, 1, ballX + 1.5, ballY + 3.5, ballR * 0.92);
+        aoGrad.addColorStop(0, 'rgba(0, 0, 0, 0.54)');
+        aoGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.18)');
+        aoGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = aoGrad;
+        ctx.beginPath();
+        ctx.ellipse(ballX + 1.5, ballY + 3.5, ballR * 0.92, ballR * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3D Glossy Spherical Urethane Cover Shading
         const ballGrad = ctx.createRadialGradient(
-          ballX - 5.5,
-          ballY - 5.5,
-          2,
+          ballX - ballR * 0.34,
+          ballY - ballR * 0.36,
+          ballR * 0.08,
           ballX,
           ballY,
           ballR
         );
         ballGrad.addColorStop(0, '#ffffff');
-        ballGrad.addColorStop(0.58, '#f8fafc');
-        ballGrad.addColorStop(0.84, '#cbd5e1');
-        ballGrad.addColorStop(1, '#64748b');
+        ballGrad.addColorStop(0.42, '#f8fafc');
+        ballGrad.addColorStop(0.76, '#cbd5e1');
+        ballGrad.addColorStop(0.93, '#64748b');
+        ballGrad.addColorStop(1, '#475569');
         ctx.fillStyle = ballGrad;
         ctx.beginPath();
         ctx.arc(ballX, ballY, ballR, 0, Math.PI * 2);
@@ -2566,11 +2808,25 @@ export default function App() {
           }
         }
 
-        // Glossy Clear-Coat Specular Highlight
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+        // Subtle Emerald Turf Bounce-Light Rim along Lower-Right Underside
+        ctx.save();
+        ctx.strokeStyle = 'rgba(110, 231, 183, 0.34)';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.ellipse(ballX - 5.5, ballY - 6, 4.2, 2.3, -0.45, 0, Math.PI * 2);
+        ctx.arc(ballX, ballY, ballR - 1.1, Math.PI * 0.12, Math.PI * 0.62);
+        ctx.stroke();
+
+        // Glossy Clear-Coat Dual Specular Highlights (primary crescent + pinpoint catchlight)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+        ctx.beginPath();
+        ctx.ellipse(ballX - ballR * 0.34, ballY - ballR * 0.36, ballR * 0.27, ballR * 0.15, -0.52, 0, Math.PI * 2);
         ctx.fill();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.arc(ballX - ballR * 0.1, ballY - ballR * 0.52, ballR * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         ctx.restore();
 
         // 13. Drifting Soft Cloud Canopy Shadows across the Putting Green
@@ -2581,8 +2837,8 @@ export default function App() {
           const cRx = 150 + ci * 45;
           const cRy = 72 + ci * 22;
           const cloudGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, cRx);
-          cloudGrad.addColorStop(0, 'rgba(2, 16, 8, 0.22)');
-          cloudGrad.addColorStop(0.65, 'rgba(2, 16, 8, 0.09)');
+          cloudGrad.addColorStop(0, 'rgba(2, 16, 8, 0.20)');
+          cloudGrad.addColorStop(0.65, 'rgba(2, 16, 8, 0.08)');
           cloudGrad.addColorStop(1, 'rgba(2, 16, 8, 0)');
           ctx.fillStyle = cloudGrad;
           ctx.beginPath();
@@ -2599,7 +2855,7 @@ export default function App() {
             W;
           const my =
             ((mote.yFrac * H + Math.cos(now * 0.0009 + mote.phase) * 18) % H + H) % H;
-          const shimmer = 0.22 + 0.28 * (0.5 + 0.5 * Math.sin(now * 0.004 + mote.phase));
+          const shimmer = 0.24 + 0.30 * (0.5 + 0.5 * Math.sin(now * 0.004 + mote.phase));
           ctx.fillStyle = `rgba(254, 240, 138, ${shimmer})`;
           ctx.beginPath();
           ctx.arc(mx, my, mote.radius, 0, Math.PI * 2);
@@ -2660,6 +2916,22 @@ export default function App() {
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, W, H);
 
+        // 1.2. Subtle Breathing Ambient Aurora Horizon Band (harmonizes gameplay with menu aurora)
+        const auroraShiftX = W * (0.5 + Math.sin(now * 0.00035) * 0.16);
+        const auroraGrad = ctx.createRadialGradient(
+          auroraShiftX,
+          H * 0.12,
+          12,
+          auroraShiftX,
+          H * 0.18,
+          Math.max(W, H) * 0.62
+        );
+        auroraGrad.addColorStop(0, `rgba(${biomePrimaryRgb}, 0.13)`);
+        auroraGrad.addColorStop(0.45, `rgba(${biomeHotRgb}, 0.055)`);
+        auroraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = auroraGrad;
+        ctx.fillRect(0, 0, W, H * 0.72);
+
         // 1.5. Biome-Specific Atmospheric Layers (Storm Lightning, Orbital Horizon, Hyperspace Stars)
         if (activeBiome === 1) {
           // Subtle periodic distant lightning shimmer in upper storm sky
@@ -2701,25 +2973,41 @@ export default function App() {
           ctx.restore();
         }
 
-        // 2. Parallax Atmospheric Bokeh Light Field (Outer City / Track Ambience)
+        // 1.8. Far-Parallax Depth Silhouettes & Soft Atmospheric Light Columns (0.08x-0.16x depth)
+        ctx.save();
+        for (const col of parallaxPillars) {
+          const px =
+            col.side < 0
+              ? Math.max(4, trackLeft * (1 - col.offsetFrac) - col.w)
+              : Math.min(W - col.w - 4, trackRight + (W - trackRight) * col.offsetFrac);
+          const py = ((col.yOffset + effectiveDepth * PIXELS_PER_CM * col.parallax) % (H + col.h * 2)) - col.h;
+          ctx.fillStyle = `rgba(${biomePrimaryRgb}, ${col.alpha * (1 + speedNorm * 0.7)})`;
+          ctx.fillRect(px, py, col.w, col.h);
+          // Crisp vertical rim light edge facing track center
+          ctx.fillStyle = `rgba(${biomeHotRgb}, ${col.alpha * 1.8})`;
+          ctx.fillRect(col.side < 0 ? px + col.w - 1.5 : px, py, 1.5, col.h);
+        }
+        ctx.restore();
+
+        // 2. Parallax Atmospheric Bokeh Light Field (Cached offscreen glow sprites in additive mode — zero per-orb gradient allocs)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
         for (const orb of bokehOrbs) {
           const ox = orb.xFrac * W;
           const oy =
-            ((orb.yOffset + effectiveDepth * PIXELS_PER_CM * orb.parallax) % (H + 160)) - 80;
+            ((orb.yOffset + effectiveDepth * PIXELS_PER_CM * orb.parallax) % (H + 180)) - 90;
           const orbRgb =
             orb.hueShift === 0
               ? biomePrimaryRgb
               : orb.hueShift === 1
                 ? biomeHotRgb
                 : '168, 85, 247';
-          const og = ctx.createRadialGradient(ox, oy, 1, ox, oy, orb.radius);
-          og.addColorStop(0, `rgba(${orbRgb}, ${orb.alpha * (1 + speedNorm * 0.85)})`);
-          og.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = og;
-          ctx.beginPath();
-          ctx.arc(ox, oy, orb.radius, 0, Math.PI * 2);
-          ctx.fill();
+          const sprite = getGlowSprite(orbRgb);
+          const r = orb.radius;
+          ctx.globalAlpha = Math.min(0.45, orb.alpha * (1 + speedNorm * 0.9));
+          ctx.drawImage(sprite, ox - r, oy - r, r * 2, r * 2);
         }
+        ctx.restore();
 
         // 3. Vice-Neon / Biome Horizon Bloom at Reticle
         const horizonBloom = ctx.createRadialGradient(
@@ -2732,11 +3020,11 @@ export default function App() {
         );
         horizonBloom.addColorStop(
           0,
-          `rgba(${speedNorm > 0.58 ? biomeHotRgb : biomePrimaryRgb}, ${0.18 + speedNorm * 0.25})`
+          `rgba(${speedNorm > 0.58 ? biomeHotRgb : biomePrimaryRgb}, ${0.20 + speedNorm * 0.24})`
         );
         horizonBloom.addColorStop(
           0.42,
-          `rgba(${biomePrimaryRgb}, ${0.055 + speedNorm * 0.1})`
+          `rgba(${biomePrimaryRgb}, ${0.06 + speedNorm * 0.1})`
         );
         horizonBloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = horizonBloom;
@@ -2745,7 +3033,7 @@ export default function App() {
         // 4. 3D Perspective Vanishing-Point Grid Outside & Inside Corridor
         const gridSpacing = 44;
         const gridScroll = (effectiveDepth * PIXELS_PER_CM) % gridSpacing;
-        ctx.strokeStyle = `rgba(${biomePrimaryRgb}, ${0.05 + speedNorm * 0.06})`;
+        ctx.strokeStyle = `rgba(${biomePrimaryRgb}, ${0.055 + speedNorm * 0.06})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let y = -gridSpacing + gridScroll; y < H + gridSpacing; y += gridSpacing) {
@@ -2759,7 +3047,7 @@ export default function App() {
         }
         ctx.stroke();
 
-        // 5. 3K Carbon-Fiber Weave Corridor Deck & Wet-Asphalt Specular Reflection
+        // 5. 3K Carbon-Fiber Weave Corridor Deck & Wet-Asphalt Reflective Floor Streaks
         ctx.fillStyle = theme.railTint;
         ctx.fillRect(trackLeft, 0, trackWidth, H);
 
@@ -2772,18 +3060,50 @@ export default function App() {
           ctx.restore();
         }
 
-        // Anisotropic Wet-Asphalt Center Reflection Strip
+        // Anisotropic Wet-Asphalt Specular Floor Reflection & Dual Neon Rail Mirror Streaks
+        const activeTrackRgb = speedNorm > 0.62 ? biomeHotRgb : biomePrimaryRgb;
         const asphaltSheen = ctx.createLinearGradient(trackLeft, 0, trackRight, 0);
-        asphaltSheen.addColorStop(0, `rgba(${biomePrimaryRgb}, 0.10)`);
-        asphaltSheen.addColorStop(0.14, 'rgba(255, 255, 255, 0.015)');
+        asphaltSheen.addColorStop(0, `rgba(${activeTrackRgb}, ${0.18 + speedNorm * 0.12})`);
+        asphaltSheen.addColorStop(0.08, `rgba(${biomePrimaryRgb}, 0.05)`);
+        asphaltSheen.addColorStop(0.22, 'rgba(255, 255, 255, 0.012)');
         asphaltSheen.addColorStop(
           0.5,
-          `rgba(${speedNorm > 0.6 ? biomeHotRgb : biomePrimaryRgb}, ${0.055 + speedNorm * 0.13})`
+          `rgba(${activeTrackRgb}, ${0.075 + speedNorm * 0.14})`
         );
-        asphaltSheen.addColorStop(0.86, 'rgba(255, 255, 255, 0.015)');
-        asphaltSheen.addColorStop(1, `rgba(${biomePrimaryRgb}, 0.10)`);
+        asphaltSheen.addColorStop(0.78, 'rgba(255, 255, 255, 0.012)');
+        asphaltSheen.addColorStop(0.92, `rgba(${biomePrimaryRgb}, 0.05)`);
+        asphaltSheen.addColorStop(1, `rgba(${activeTrackRgb}, ${0.18 + speedNorm * 0.12})`);
         ctx.fillStyle = asphaltSheen;
         ctx.fillRect(trackLeft, 0, trackWidth, H);
+
+
+        // Scrolling Wet-Floor Specular Reflection Streaks (mirroring rails & overhead lighting)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const streakPeriod = 156;
+        const floorStreakScroll = (effectiveDepth * PIXELS_PER_CM * 1.15) % streakPeriod;
+        const streakAlpha = 0.07 + speedNorm * 0.11;
+        const streakLen = 58 + speedNorm * 72;
+        const laneOffsets = [
+          trackLeft + 14,
+          trackLeft + trackWidth * 0.24,
+          trackRight - trackWidth * 0.24,
+          trackRight - 14,
+        ];
+        for (let li = 0; li < laneOffsets.length; li++) {
+          const lx = laneOffsets[li];
+          const isEdge = li === 0 || li === 3;
+          const phaseOff = li * 43;
+          for (let sy = -streakPeriod + ((floorStreakScroll + phaseOff) % streakPeriod); sy < H + streakPeriod; sy += streakPeriod) {
+            const sg = ctx.createLinearGradient(0, sy, 0, sy + streakLen);
+            sg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            sg.addColorStop(0.45, `rgba(${isEdge ? activeTrackRgb : biomePrimaryRgb}, ${isEdge ? streakAlpha * 1.35 : streakAlpha * 0.85})`);
+            sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = sg;
+            ctx.fillRect(lx - (isEdge ? 4 : 2), sy, isEdge ? 8 : 4, streakLen);
+          }
+        }
+        ctx.restore();
 
         // 6. High-Speed Illuminated Racing Kerbs / Chevron Rumble Strips along Outer Edges
         const kerbBlockH = 36;
@@ -2793,23 +3113,32 @@ export default function App() {
           const kIdx = Math.round((ky - kerbScroll) / kerbBlockH);
           const isLit = kIdx % 2 === 0;
           ctx.fillStyle = isLit
-            ? `rgba(${speedNorm > 0.62 ? theme.hotRgb : theme.primaryRgb}, ${0.32 + speedNorm * 0.42})`
-            : 'rgba(15, 23, 42, 0.65)';
+            ? `rgba(${speedNorm > 0.62 ? theme.hotRgb : theme.primaryRgb}, ${0.34 + speedNorm * 0.44})`
+            : 'rgba(15, 23, 42, 0.68)';
           ctx.fillRect(trackLeft - kerbW - 1, ky, kerbW, kerbBlockH - 2);
           ctx.fillRect(trackRight + 1, ky, kerbW, kerbBlockH - 2);
         }
 
-        // Dual Neon Laser Guide Rails
+        // Dual Neon Laser Guide Rails (3-pass fast additive optical bloom — zero shadowBlur cost)
         ctx.save();
-        ctx.shadowColor = speedNorm > 0.62 ? theme.hot : theme.primary;
-        ctx.shadowBlur = 12 + speedNorm * 18;
-        ctx.strokeStyle = `rgba(${speedNorm > 0.62 ? theme.hotRgb : theme.primaryRgb}, ${0.48 + speedNorm * 0.42})`;
-        ctx.lineWidth = 2.2;
+        ctx.globalCompositeOperation = 'lighter';
+        const railRgb = speedNorm > 0.62 ? theme.hotRgb : theme.primaryRgb;
+        // Pass 1: Wide soft outer bloom
+        ctx.strokeStyle = `rgba(${railRgb}, ${0.14 + speedNorm * 0.16})`;
+        ctx.lineWidth = 11 + speedNorm * 6;
         ctx.beginPath();
         ctx.moveTo(trackLeft, 0);
         ctx.lineTo(trackLeft, H);
         ctx.moveTo(trackRight, 0);
         ctx.lineTo(trackRight, H);
+        ctx.stroke();
+        // Pass 2: Medium vibrant neon tube
+        ctx.strokeStyle = `rgba(${railRgb}, ${0.55 + speedNorm * 0.35})`;
+        ctx.lineWidth = 3.0;
+        ctx.stroke();
+        // Pass 3: Crisp white-hot core filament
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.42 + speedNorm * 0.38})`;
+        ctx.lineWidth = 1.1;
         ctx.stroke();
         ctx.restore();
 
@@ -2842,16 +3171,26 @@ export default function App() {
         ctx.lineWidth = 2.2;
         ctx.stroke();
 
-        // Dual Volumetric Plasma Speed Gauge Arcs with White-Hot Core
+        // Dual Volumetric Plasma Speed Gauge Arcs (fast 3-pass additive bloom — zero shadowBlur cost)
         if (speedNorm > 0.01) {
           const arcSpan = Math.PI * 0.76 * speedNorm;
-          const arcCol = speedNorm > 0.62 ? theme.hot : theme.primary;
+          const arcRgb = speedNorm > 0.62 ? theme.hotRgb : theme.primaryRgb;
           ctx.save();
-          ctx.shadowColor = arcCol;
-          ctx.shadowBlur = 18;
-          ctx.strokeStyle = arcCol;
-          ctx.lineWidth = 5;
+          ctx.globalCompositeOperation = 'lighter';
           ctx.lineCap = 'round';
+          // Outer soft halo
+          ctx.strokeStyle = `rgba(${arcRgb}, 0.24)`;
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.arc(0, 0, dialR + 10, Math.PI - arcSpan / 2, Math.PI + arcSpan / 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, dialR + 10, -arcSpan / 2, arcSpan / 2);
+          ctx.stroke();
+
+          // Vibrant plasma core
+          ctx.strokeStyle = `rgba(${arcRgb}, 0.92)`;
+          ctx.lineWidth = 4.8;
           ctx.beginPath();
           ctx.arc(0, 0, dialR + 10, Math.PI - arcSpan / 2, Math.PI + arcSpan / 2);
           ctx.stroke();
@@ -2860,7 +3199,7 @@ export default function App() {
           ctx.stroke();
 
           // White-hot inner filament inside plasma arcs
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
           ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.arc(0, 0, dialR + 10, Math.PI - arcSpan / 2, Math.PI + arcSpan / 2);
@@ -3017,13 +3356,18 @@ export default function App() {
             ctx.fillRect(trackLeft, targetY - perfectHalfPx, trackWidth, perfectHalfPx * 2);
 
             ctx.save();
-            ctx.shadowColor = '#fbbf24';
-            ctx.shadowBlur = 14;
-            ctx.strokeStyle = '#fbbf24';
-            ctx.lineWidth = 3;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+            ctx.lineWidth = 11;
             ctx.beginPath();
             ctx.moveTo(trackLeft, targetY);
             ctx.lineTo(trackRight, targetY);
+            ctx.stroke();
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(255, 251, 235, 0.85)';
+            ctx.lineWidth = 1.1;
             ctx.stroke();
             ctx.restore();
 
@@ -3078,14 +3422,17 @@ export default function App() {
               ctx.fillRect(trackLeft + 6, gy, trackWidth - 12, 54);
 
               ctx.save();
-              ctx.strokeStyle = `rgba(${biomePrimaryRgb}, 0.65)`;
-              ctx.shadowColor = `rgb(${biomePrimaryRgb})`;
-              ctx.shadowBlur = 10;
-              ctx.lineWidth = 2;
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.setLineDash([12, 8]);
+              ctx.strokeStyle = `rgba(${biomePrimaryRgb}, 0.24)`;
+              ctx.lineWidth = 8;
               ctx.setLineDash([12, 8]);
               ctx.beginPath();
               ctx.moveTo(trackLeft + 10, gy);
               ctx.lineTo(trackRight - 10, gy);
+              ctx.stroke();
+              ctx.strokeStyle = `rgba(${biomePrimaryRgb}, 0.78)`;
+              ctx.lineWidth = 2;
               ctx.stroke();
               ctx.restore();
 
@@ -3179,23 +3526,48 @@ export default function App() {
           }
         }
 
-        // 15. Anisotropic Velocity Warp Speed Lines
+        // 15. Clean Razor-Tapered Velocity Warp Speed Lines (outer-biased for pristine track clarity)
         if (effectiveVel > 2) {
-          for (const sl of st.speedLines) {
-            sl.y += (4 + effectiveVel * 0.78) * sl.speedMul * frameScale;
-            if (sl.y > H + sl.len) {
-              sl.y = -sl.len;
-              sl.x = Math.random() * W;
+          const slVelNorm = Math.min(1, effectiveVel / 22);
+          const slRgb = speedNorm > 0.62 ? biomeHotRgb : biomePrimaryRgb;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let si = 0; si < st.speedLines.length; si++) {
+            const sl = st.speedLines[si];
+            sl.y += (4.5 + effectiveVel * 0.82) * sl.speedMul * frameScale;
+            if (sl.y > H + sl.len * 2) {
+              sl.y = -sl.len * 1.5;
+              // Keep center corridor clean while filling peripheral edges cleanly
+              const edgeBias = Math.random();
+              if (edgeBias < 0.72 && trackLeft > 14) {
+                sl.x =
+                  Math.random() < 0.5
+                    ? Math.random() * (trackLeft + 26)
+                    : trackRight - 26 + Math.random() * (W - trackRight + 26);
+              } else {
+                sl.x = Math.random() * W;
+              }
             }
-            ctx.strokeStyle = `rgba(${speedNorm > 0.62 ? theme.hotRgb : theme.primaryRgb}, ${
-              sl.alpha * Math.min(1, effectiveVel / 20)
-            })`;
-            ctx.lineWidth = 1.8;
+            const streakLen = sl.len * Math.min(2.6, 0.55 + effectiveVel / 22);
+            const alpha = sl.alpha * slVelNorm * 0.88;
+            const halfW = 0.75 + speedNorm * 0.85;
+            // Tapered needle streak: soft transparent tail -> crisp bright head
+            ctx.fillStyle = `rgba(${slRgb}, ${alpha * 0.65})`;
             ctx.beginPath();
             ctx.moveTo(sl.x, sl.y);
-            ctx.lineTo(sl.x, sl.y + sl.len * Math.min(2.5, 0.5 + effectiveVel / 24));
-            ctx.stroke();
+            ctx.lineTo(sl.x + halfW, sl.y + streakLen * 0.88);
+            ctx.lineTo(sl.x, sl.y + streakLen);
+            ctx.lineTo(sl.x - halfW, sl.y + streakLen * 0.88);
+            ctx.closePath();
+            ctx.fill();
+
+            // Subtle white glint at leading tip at higher speeds
+            if (speedNorm > 0.35 && si % 2 === 0) {
+              ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.75})`;
+              ctx.fillRect(sl.x - 0.6, sl.y + streakLen * 0.78, 1.2, streakLen * 0.22);
+            }
           }
+          ctx.restore();
         }
 
         // 15.5. 3D Overhead Perspective Tunnel Arches (Wipeout / GTA Velocity Gantries)
@@ -3215,15 +3587,15 @@ export default function App() {
           const archRgb = speedNorm > 0.62 ? biomeHotRgb : biomePrimaryRgb;
 
           // Wet-asphalt specular reflection strip cast by overhead gantry
-          const gRef = ctx.createLinearGradient(0, archY, 0, archY + 32 * z);
-          gRef.addColorStop(0, `rgba(${archRgb}, ${archAlpha * 0.35})`);
+          const gRef = ctx.createLinearGradient(0, archY, 0, archY + 34 * z);
+          gRef.addColorStop(0, `rgba(${archRgb}, ${archAlpha * 0.38})`);
           gRef.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = gRef;
-          ctx.fillRect(trackLeft + 4, archY, trackWidth - 8, 32 * z);
+          ctx.fillRect(trackLeft + 4, archY, trackWidth - 8, 34 * z);
 
-          // 3D Trapezoidal Overhead Neon Gantry Frame
-          ctx.strokeStyle = `rgba(${archRgb}, ${archAlpha})`;
-          ctx.lineWidth = 1.2 + z * 3.2;
+          // 3D Trapezoidal Overhead Neon Gantry Frame (additive glow feel)
+          ctx.strokeStyle = `rgba(${archRgb}, ${archAlpha * 0.38})`;
+          ctx.lineWidth = 4.2 + z * 5.2;
           ctx.beginPath();
           ctx.moveTo(W / 2 - halfSpan, archY + 20 * z);
           ctx.lineTo(W / 2 - halfSpan * 0.78, archY - archRise);
@@ -3231,8 +3603,12 @@ export default function App() {
           ctx.lineTo(W / 2 + halfSpan, archY + 20 * z);
           ctx.stroke();
 
+          ctx.strokeStyle = `rgba(${archRgb}, ${archAlpha})`;
+          ctx.lineWidth = 1.2 + z * 2.8;
+          ctx.stroke();
+
           // Bright white-hot top ceiling LED tube
-          ctx.strokeStyle = `rgba(255, 255, 255, ${archAlpha * 0.7})`;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${archAlpha * 0.78})`;
           ctx.lineWidth = 0.8 + z * 1.4;
           ctx.beginPath();
           ctx.moveTo(W / 2 - halfSpan * 0.42, archY - archRise);
@@ -3258,22 +3634,27 @@ export default function App() {
           ctx.restore();
         } else if (activeBiome === 2) {
           ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const emberSprite = getGlowSprite('251, 146, 60');
           for (const emb of orbitalEmbers) {
             const ex =
               ((emb.xFrac * W + Math.sin(now * 0.003 + emb.yOffset) * 26 + emb.drift * 14) % W + W) % W;
             const ey =
               H - (((emb.yOffset + now * (0.28 + speedNorm * 0.5) * emb.speed) % (H + 40)) - 20);
-            ctx.fillStyle = emb.size > 2.8 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(251, 146, 60, 0.78)';
+            const haloR = emb.size * 4.2;
+            ctx.globalAlpha = 0.48;
+            ctx.drawImage(emberSprite, ex - haloR, ey - haloR, haloR * 2, haloR * 2);
+            ctx.globalAlpha = 0.92;
+            ctx.fillStyle = emb.size > 2.8 ? '#fef08a' : '#fdba74';
             ctx.beginPath();
-            ctx.arc(ex, ey, emb.size, 0, Math.PI * 2);
+            ctx.arc(ex, ey, emb.size * 0.85, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
         }
 
-        // 16. Center Player Laser Horizon, Reactive Plasma Afterburner, Anamorphic Flare & Diamond Core
+        // 16. Center Player Laser Horizon, Reactive Plasma Afterburner, Anamorphic Flare & Glossy Prism Core
         ctx.save();
-        const activeLaserCol = speedNorm > 0.62 ? theme.hot : theme.primary;
         const activeLaserRgb = speedNorm > 0.62 ? biomeHotRgb : biomePrimaryRgb;
 
         // Reactive Hypercar Plasma Afterburner Plume trailing behind the central core
@@ -3282,11 +3663,13 @@ export default function App() {
           const jetLen = 36 + jetNorm * 145 + Math.sin(now * 0.09) * (6 + jetNorm * 14);
           const jetHalfW = 7 + jetNorm * 15;
 
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
           // Outer Volumetric Exhaust Cone
           const jetGrad = ctx.createLinearGradient(W / 2, reticleY + 6, W / 2, reticleY + 6 + jetLen);
-          jetGrad.addColorStop(0, `rgba(255, 255, 255, ${0.75 + jetNorm * 0.2})`);
-          jetGrad.addColorStop(0.22, `rgba(${activeLaserRgb}, ${0.58 + jetNorm * 0.32})`);
-          jetGrad.addColorStop(0.65, `rgba(${biomeHotRgb}, ${0.24 + jetNorm * 0.2})`);
+          jetGrad.addColorStop(0, `rgba(255, 255, 255, ${0.78 + jetNorm * 0.18})`);
+          jetGrad.addColorStop(0.22, `rgba(${activeLaserRgb}, ${0.58 + jetNorm * 0.30})`);
+          jetGrad.addColorStop(0.65, `rgba(${biomeHotRgb}, ${0.22 + jetNorm * 0.18})`);
           jetGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = jetGrad;
           ctx.beginPath();
@@ -3310,94 +3693,172 @@ export default function App() {
             ctx.closePath();
             ctx.fill();
           }
+          ctx.restore();
         }
 
-        // Anamorphic Horizontal Lens Flare Streak across Center Reticle
-        const flareW = Math.min(W * 0.92, trackWidth * (0.75 + speedNorm * 0.55));
+        // Anamorphic Horizontal Lens Flare & Fast 3-Pass Additive Laser Horizon (zero shadowBlur cost)
+        ctx.globalCompositeOperation = 'lighter';
+        const flareW = Math.min(W * 0.92, trackWidth * (0.78 + speedNorm * 0.55));
         const flareGrad = ctx.createLinearGradient(W / 2 - flareW / 2, reticleY, W / 2 + flareW / 2, reticleY);
         flareGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        flareGrad.addColorStop(0.35, `rgba(${activeLaserRgb}, ${0.12 + speedNorm * 0.22})`);
-        flareGrad.addColorStop(0.5, `rgba(255, 255, 255, ${0.45 + speedNorm * 0.45})`);
-        flareGrad.addColorStop(0.65, `rgba(${activeLaserRgb}, ${0.12 + speedNorm * 0.22})`);
+        flareGrad.addColorStop(0.32, `rgba(${activeLaserRgb}, ${0.14 + speedNorm * 0.24})`);
+        flareGrad.addColorStop(0.5, `rgba(255, 255, 255, ${0.52 + speedNorm * 0.42})`);
+        flareGrad.addColorStop(0.68, `rgba(${activeLaserRgb}, ${0.14 + speedNorm * 0.24})`);
         flareGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = flareGrad;
-        ctx.fillRect(W / 2 - flareW / 2, reticleY - (2 + speedNorm * 3), flareW, 4 + speedNorm * 6);
+        ctx.fillRect(W / 2 - flareW / 2, reticleY - (2.2 + speedNorm * 3.2), flareW, 4.4 + speedNorm * 6.4);
 
-        ctx.shadowColor = activeLaserCol;
-        ctx.shadowBlur = 16 + speedNorm * 20;
-        ctx.strokeStyle = activeLaserCol;
-        ctx.lineWidth = 2.6;
+        // Laser Horizon Bloom Pass + Crisp Core Pass
+        ctx.strokeStyle = `rgba(${activeLaserRgb}, ${0.24 + speedNorm * 0.22})`;
+        ctx.lineWidth = 9 + speedNorm * 6;
         ctx.beginPath();
         ctx.moveTo(trackLeft + 10, reticleY);
         ctx.lineTo(trackRight - 10, reticleY);
         ctx.stroke();
 
-        // Center Reticle Diamond Core
-        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = `rgba(${activeLaserRgb}, 0.88)`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        // Cached Radial Core Halo Aura
+        const coreSprite = getGlowSprite(activeLaserRgb);
+        const coreAuraR = 30 + speedNorm * 20;
+        ctx.globalAlpha = 0.52 + speedNorm * 0.28;
+        ctx.drawImage(coreSprite, W / 2 - coreAuraR, reticleY - coreAuraR, coreAuraR * 2, coreAuraR * 2);
+
+        // Glossy Faceted Diamond Energy Core
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        const coreR = 9.5 + speedNorm * 1.4;
+        const coreGrad = ctx.createLinearGradient(W / 2 - coreR, reticleY - coreR, W / 2 + coreR, reticleY + coreR);
+        coreGrad.addColorStop(0, '#ffffff');
+        coreGrad.addColorStop(0.55, '#e0f2fe');
+        coreGrad.addColorStop(1, `rgb(${activeLaserRgb})`);
+        ctx.fillStyle = coreGrad;
         ctx.beginPath();
-        ctx.moveTo(W / 2, reticleY - 9);
-        ctx.lineTo(W / 2 + 9, reticleY);
-        ctx.lineTo(W / 2, reticleY + 9);
-        ctx.lineTo(W / 2 - 9, reticleY);
+        ctx.moveTo(W / 2, reticleY - coreR);
+        ctx.lineTo(W / 2 + coreR, reticleY);
+        ctx.lineTo(W / 2, reticleY + coreR);
+        ctx.lineTo(W / 2 - coreR, reticleY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Specular Top-Left Prism Facet Highlight
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(W / 2, reticleY - coreR + 1.2);
+        ctx.lineTo(W / 2 + coreR * 0.42, reticleY - 1.2);
+        ctx.lineTo(W / 2, reticleY - 1.2);
+        ctx.lineTo(W / 2 - coreR * 0.72, reticleY);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
       }
 
-      // 3. SHOCKWAVE DISTORTION RINGS
-      for (const sw of st.shockwaves) {
+      // 3. SHOCKWAVE DISTORTION RINGS (fast 2-pass additive bloom — zero shadowBlur cost)
+      if (st.shockwaves.length > 0) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, sw.alpha);
-        ctx.strokeStyle = sw.color;
-        ctx.shadowColor = sw.color;
-        ctx.shadowBlur = 18;
-        ctx.lineWidth = sw.lineWidth;
-        ctx.beginPath();
-        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // 4. KINETIC TOUCH TRAIL (with unlockable Plasma Glow Trail style)
-      if (st.trailPoints.length > 1) {
-        ctx.save();
-        for (let i = 1; i < st.trailPoints.length; i++) {
-          const p0 = st.trailPoints[i - 1];
-          const p1 = st.trailPoints[i];
-          const ratio = i / st.trailPoints.length;
-          const col = trail.rainbow
-            ? `hsla(${(now * 0.35 + i * 24) % 360}, 95%, 65%, ${p1.alpha * 0.92})`
-            : trail.colorEnd;
-          ctx.strokeStyle = col;
-          ctx.shadowColor = col;
-          ctx.shadowBlur = 14;
-          ctx.globalAlpha = Math.max(0, p1.alpha);
-          ctx.lineWidth = 3.5 + ratio * 12;
-          ctx.lineCap = 'round';
+        ctx.globalCompositeOperation = 'lighter';
+        for (const sw of st.shockwaves) {
+          const a = Math.max(0, sw.alpha);
+          // Outer soft halo ring
+          ctx.globalAlpha = a * 0.34;
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = sw.lineWidth * 3.4;
           ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(p1.x, p1.y);
+          ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Crisp luminous shock ring
+          ctx.globalAlpha = a * 0.92;
+          ctx.lineWidth = sw.lineWidth;
+          ctx.stroke();
+
+          // Subtle white inner leading crest
+          ctx.globalAlpha = a * 0.52;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(1, sw.lineWidth * 0.4);
           ctx.stroke();
         }
         ctx.restore();
       }
 
-      // 5. ANISOTROPIC MOTION-BLURRED SPARK PARTICLES
+      // 4. KINETIC TOUCH TRAIL (Silky 2-pass additive fading ribbon — zero shadowBlur loop bottleneck)
+      if (st.trailPoints.length > 1) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const len = st.trailPoints.length;
+        for (let i = 1; i < len; i++) {
+          const p0 = st.trailPoints[i - 1];
+          const p1 = st.trailPoints[i];
+          const ratio = i / len;
+          const easeRatio = ratio * ratio;
+          const baseAlpha = Math.max(0, p1.alpha) * easeRatio;
+          if (baseAlpha <= 0.01) continue;
+
+          const col = trail.rainbow
+            ? `hsl(${(now * 0.35 + i * 24) % 360}, 95%, 65%)`
+            : trail.colorEnd;
+
+          // Pass 1: Wide soft outer plasma bloom
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = baseAlpha * 0.32;
+          ctx.lineWidth = 4 + ratio * 18;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+
+          // Pass 2: Vibrant tapered mid body
+          ctx.globalAlpha = baseAlpha * 0.78;
+          ctx.lineWidth = 1.8 + ratio * 7.5;
+          ctx.stroke();
+
+          // Pass 3: Silky white-hot specular inner filament
+          ctx.strokeStyle = '#ffffff';
+          ctx.globalAlpha = baseAlpha * 0.65;
+          ctx.lineWidth = Math.max(0.8, ratio * 2.8);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 5. REFINED ADDITIVE GLOW IMPACT PARTICLES (Fewer, cleaner, luminous halo + crisp spark core)
       if (st.particles.length > 0) {
         ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
         for (const p of st.particles) {
-          const alpha = Math.max(0, p.life);
-          ctx.globalAlpha = alpha;
+          const lifeEase = Math.max(0, p.life);
+          const alpha = lifeEase * lifeEase;
+          if (alpha <= 0.01) continue;
+
+          // Cached soft additive glow halo behind each spark
+          const haloSprite = getGlowSprite(p.color);
+          const haloR = (p.size * 3.8 + 4) * (0.5 + 0.5 * lifeEase);
+          ctx.globalAlpha = alpha * 0.55;
+          ctx.drawImage(haloSprite, p.x - haloR, p.y - haloR, haloR * 2, haloR * 2);
+
+          // Sleek tapered kinetic streak
+          ctx.globalAlpha = alpha * 0.92;
           ctx.strokeStyle = p.color;
-          ctx.fillStyle = p.color;
-          ctx.lineWidth = Math.max(1.3, p.size * p.life);
-          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(1.1, p.size * lifeEase * 0.85);
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x - p.vx * 2.1, p.y - p.vy * 2.1);
+          ctx.lineTo(p.x - p.vx * 1.9, p.y - p.vy * 1.9);
           ctx.stroke();
+
+          // Bright white-hot specular core pinpoint
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * p.life * 0.7, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, Math.max(0.9, p.size * lifeEase * 0.45), 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -3833,6 +4294,13 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden select-none bg-[#05080f]">
+      {/* Ultra-Lightweight GPU-Composited Ambient Aurora Behind Canvas & Overlays */}
+      <div className="aurora-stage" aria-hidden="true">
+        <div className="aurora-orb aurora-orb-1" />
+        <div className="aurora-orb aurora-orb-2" />
+        <div className="aurora-orb aurora-orb-3" />
+      </div>
+
       {/* Full-Viewport Kinetic Canvas */}
       <canvas
         ref={canvasRef}
@@ -3858,7 +4326,7 @@ export default function App() {
                   setIsPaused(next);
                 }}
                 aria-label={lang === 'es' ? 'Pausar' : 'Pause'}
-                className="w-11 h-11 rounded-xl bg-slate-950/75 hover:bg-slate-900 border border-white/12 text-white flex items-center justify-center backdrop-blur-md"
+                className="w-11 h-11 rounded-xl glass-chip hover:bg-white/[0.12] text-white flex items-center justify-center backdrop-blur-md transition-colors"
               >
                 <Pause className="w-4 h-4" />
               </button>
@@ -3871,7 +4339,7 @@ export default function App() {
                   }}
                   aria-label={lang === 'es' ? 'Reinicio rápido' : 'Quick restart'}
                   title={lang === 'es' ? 'Reinicio rápido (R)' : 'Quick restart (R)'}
-                  className="w-11 h-11 rounded-xl bg-slate-950/75 hover:bg-slate-900 border border-white/12 text-cyan-300 flex items-center justify-center backdrop-blur-md active:scale-95 transition-transform"
+                  className="w-11 h-11 rounded-xl glass-chip hover:bg-white/[0.12] text-cyan-300 flex items-center justify-center backdrop-blur-md active:scale-95 transition-all"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -4114,10 +4582,10 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070e]/88 backdrop-blur-md p-4"
+            className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070e]/82 backdrop-blur-md p-4"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <div className="w-full max-w-xs bg-[#090f1d] border border-white/10 rounded-3xl p-6 text-center shadow-2xl">
+            <div className="w-full max-w-xs glass-modal rounded-3xl p-6 text-center">
               <h2 className="text-2xl font-black text-white mb-5">
                 {lang === 'es' ? 'Pausa' : 'Paused'}
               </h2>
@@ -4128,7 +4596,7 @@ export default function App() {
                     stateRef.current.isPaused = false;
                     setIsPaused(false);
                   }}
-                  className="w-full h-12 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2"
+                  className="w-full h-12 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(34,211,238,0.28)] transition-colors"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>{lang === 'es' ? 'Continuar' : 'Resume'}</span>
@@ -4138,7 +4606,7 @@ export default function App() {
                     audio.playClick();
                     handleReplay();
                   }}
-                  className="w-full h-11 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white font-bold text-xs flex items-center justify-center gap-2"
+                  className="w-full h-11 rounded-xl glass-chip hover:bg-white/[0.12] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>{lang === 'es' ? 'Reiniciar pista' : 'Restart run'}</span>
@@ -4148,7 +4616,7 @@ export default function App() {
                     audio.playClick();
                     returnToMenu();
                   }}
-                  className="w-full h-11 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 font-bold text-xs flex items-center justify-center gap-2"
+                  className="w-full h-11 rounded-xl border border-white/10 hover:bg-white/[0.06] text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
                 >
                   <Home className="w-4 h-4" />
                   <span>{lang === 'es' ? 'Menú principal' : 'Main menu'}</span>
@@ -4166,15 +4634,15 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070e]/92 backdrop-blur-lg p-5"
+            className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070e]/86 backdrop-blur-lg p-5"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <div className="w-full max-w-sm bg-[#090f1d] border border-white/10 rounded-3xl p-7 text-center shadow-2xl">
+            <div className="w-full max-w-sm glass-modal rounded-3xl p-7 text-center">
               {partyRef.current.scores.length > 0 && (() => {
                 const lastSc = partyRef.current.scores[partyRef.current.scores.length - 1];
                 const isTarget = partyRef.current.mode === 'target';
                 return (
-                  <div className="w-full p-4 rounded-2xl bg-white/[0.03] border border-white/8 mb-6">
+                  <div className="w-full p-4 rounded-2xl glass-inset mb-6">
                     <div className="text-slate-400 font-mono text-[11px] tracking-[0.16em] uppercase mb-1">
                       {lastSc.name}
                     </div>

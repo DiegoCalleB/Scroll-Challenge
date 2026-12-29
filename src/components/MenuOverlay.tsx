@@ -262,9 +262,16 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="absolute inset-0 z-50 flex flex-col bg-[#05080f]/86 backdrop-blur-md"
+      className="absolute inset-0 z-50 flex flex-col bg-[#05080f]/86 backdrop-blur-md overflow-hidden"
       onPointerDown={(e) => e.stopPropagation()}
     >
+      {/* Gentle GPU-Composited Ambient Aurora Behind Menu */}
+      <div className="aurora-stage" aria-hidden="true">
+        <div className="aurora-orb aurora-orb-1" />
+        <div className="aurora-orb aurora-orb-2" />
+        <div className="aurora-orb aurora-orb-3" />
+      </div>
+
       {/* INLINE PARTY MODE BOTTOM-SHEET / MODAL (Exact original layout) */}
       <AnimatePresence>
         {partyModalMode && (
@@ -272,16 +279,16 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4"
+            className="absolute inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/78 backdrop-blur-md p-0 sm:p-4"
           >
             <motion.div
               initial={{ y: 40, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 30, opacity: 0 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col items-center p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t sm:border border-white/10 bg-[#090f1d] rounded-t-3xl sm:rounded-3xl max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto no-scrollbar"
+              className="flex flex-col items-center p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] glass-modal rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto no-scrollbar"
             >
-              <div className="w-10 h-1 rounded-full bg-white/15 mb-5 sm:hidden" />
+              <div className="w-10 h-1 rounded-full bg-white/20 mb-5 sm:hidden" />
 
               <div className="w-full flex items-center justify-between mb-5">
                 <div className="flex items-center gap-3">
@@ -329,7 +336,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
               </div>
 
               {/* Players Counter */}
-              <div className="w-full flex items-center justify-between p-4 rounded-2xl bg-white/[0.03] border border-white/8 mb-4">
+              <div className="w-full flex items-center justify-between p-4 rounded-2xl glass-inset mb-4">
                 <div>
                   <div className="text-xs font-semibold text-white">
                     {lang === 'es' ? 'JUGADORES' : 'PLAYERS'}
@@ -342,7 +349,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   <button
                     aria-label={lang === 'es' ? 'Quitar jugador' : 'Remove player'}
                     onClick={() => updatePlayerCount(numPlayers - 1)}
-                    className="w-10 h-10 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xl font-bold flex items-center justify-center transition-colors"
+                    className="w-10 h-10 rounded-xl glass-chip hover:bg-white/[0.12] text-white text-xl font-bold flex items-center justify-center transition-colors"
                   >
                     −
                   </button>
@@ -352,7 +359,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   <button
                     aria-label={lang === 'es' ? 'Añadir jugador' : 'Add player'}
                     onClick={() => updatePlayerCount(numPlayers + 1)}
-                    className="w-10 h-10 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-xl font-bold flex items-center justify-center transition-colors"
+                    className="w-10 h-10 rounded-xl glass-chip hover:bg-white/[0.12] text-white text-xl font-bold flex items-center justify-center transition-colors"
                   >
                     +
                   </button>
@@ -360,7 +367,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
               </div>
 
               {/* Tournament Rounds Selector (1, 3, 5) */}
-              <div className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.03] border border-white/8 mb-4">
+              <div className="w-full flex items-center justify-between p-3.5 rounded-2xl glass-inset mb-4">
                 <span className="text-xs font-semibold text-slate-200">
                   {lang === 'es' ? 'RONDAS DEL TORNEO' : 'TOURNAMENT ROUNDS'}
                 </span>
@@ -516,7 +523,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
       </AnimatePresence>
 
       {/* MAIN SCROLLABLE MENU CONTAINER */}
-      <div className="flex-1 w-full overflow-y-auto overscroll-contain no-scrollbar">
+      <div className="relative z-10 flex-1 w-full overflow-y-auto overscroll-contain no-scrollbar">
         <div className="max-w-5xl w-full mx-auto px-4 sm:px-8 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col min-h-full">
           {/* ORIGINAL HEADER */}
           <header className="w-full flex items-center justify-between gap-3 py-1 mb-3 sm:mb-8">
@@ -528,7 +535,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
               }}
               className="flex items-center gap-3 min-h-[44px] pr-3 rounded-xl hover:bg-white/[0.04] transition-colors text-left"
             >
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center font-mono font-bold text-sm text-cyan-300 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/35 border-t-cyan-200/45 flex items-center justify-center font-mono font-bold text-sm text-cyan-300 shrink-0 shadow-[0_4px_14px_rgba(34,211,238,0.16)]">
                 {lvl.level}
               </div>
               <div className="flex flex-col">
@@ -554,7 +561,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   onOpenLeaderboard();
                 }}
                 aria-label={lang === 'es' ? 'Salón de la Fama' : 'Hall of Fame'}
-                className="h-10 px-3 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 flex items-center gap-2 text-xs font-semibold transition-colors whitespace-nowrap"
+                className="h-10 px-3 rounded-xl glass-chip hover:bg-white/[0.11] text-slate-200 flex items-center gap-2 text-xs font-semibold transition-colors whitespace-nowrap"
               >
                 <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
                 <span className="hidden sm:inline">RANKINGS</span>
@@ -567,7 +574,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   onOpenCollection();
                 }}
                 aria-label={lang === 'es' ? 'Colección' : 'Collection'}
-                className="w-10 h-10 flex items-center justify-center border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 rounded-xl transition-colors"
+                className="w-10 h-10 flex items-center justify-center glass-chip hover:bg-white/[0.11] text-slate-200 rounded-xl transition-colors"
               >
                 <Palette className="w-4 h-4 text-cyan-300" />
               </button>
@@ -578,7 +585,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   onToggleSound();
                 }}
                 aria-label={lang === 'es' ? 'Efectos de sonido' : 'Sound effects'}
-                className="w-10 h-10 flex items-center justify-center border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 rounded-xl transition-colors"
+                className="w-10 h-10 flex items-center justify-center glass-chip hover:bg-white/[0.11] text-slate-200 rounded-xl transition-colors"
               >
                 {soundEnabled ? (
                   <Volume2 className="w-4 h-4 text-cyan-300" />
@@ -594,7 +601,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   onOpenHowToPlay();
                 }}
                 aria-label={lang === 'es' ? 'Cómo jugar' : 'How to play'}
-                className="w-10 h-10 flex items-center justify-center border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 rounded-xl transition-colors"
+                className="w-10 h-10 flex items-center justify-center glass-chip hover:bg-white/[0.11] text-slate-200 rounded-xl transition-colors"
               >
                 <HelpCircle className="w-4 h-4" />
               </button>
@@ -605,7 +612,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playClick();
                   onToggleLang();
                 }}
-                className="h-10 px-2.5 text-[11px] font-mono font-bold border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 rounded-xl transition-colors"
+                className="h-10 px-2.5 text-[11px] font-mono font-bold glass-chip hover:bg-white/[0.11] text-slate-200 rounded-xl transition-colors"
               >
                 {lang === 'en' ? 'ES' : 'EN'}
               </button>
@@ -635,7 +642,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           </div>
 
           {/* ORIGINAL DAILY CHALLENGE HERO CARD */}
-          <section className="relative w-full mb-3 rounded-2xl border overflow-hidden transition-colors bg-gradient-to-br from-[#0d1929] via-[#0a1322] to-[#08191e] border-cyan-400/25 shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
+          <section className="relative w-full mb-3 rounded-2xl overflow-hidden transition-all glass-card-hero">
             <div className="p-3 sm:p-5 flex items-center justify-between gap-4">
               <button
                 onClick={() => {
@@ -719,7 +726,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
           {/* ORIGINAL SOLO vs PARTY SWITCHER */}
           <div className="w-full flex items-center justify-between gap-3 mb-3">
-            <div className="w-full sm:w-auto grid grid-cols-2 p-1 bg-slate-900/90 border border-white/10 rounded-xl">
+            <div className="w-full sm:w-auto grid grid-cols-2 p-1 glass-surface rounded-xl">
               <button
                 onClick={() => handleScopeSwitch('solo')}
                 className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold tracking-wide transition-all min-h-[38px] whitespace-nowrap ${
@@ -760,10 +767,10 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
             {/* Card 1: UN DISPARO / ONE SHOT */}
             <button
               onClick={() => handlePrimaryCardClick('dive')}
-              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-3.5 bg-[#0a101d]/90 border border-white/8 hover:border-cyan-400/45 rounded-2xl transition-all hover:-translate-y-0.5 active:scale-[0.99] text-left"
+              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-3.5 glass-card-interactive hover:border-cyan-400/50 rounded-2xl hover:-translate-y-0.5 active:scale-[0.99] text-left"
             >
               <div className="flex items-center md:w-full md:justify-between gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/12 border border-cyan-400/25 text-cyan-300 flex items-center justify-center shrink-0 group-hover:bg-cyan-500/20 transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/12 border border-cyan-400/30 border-t-cyan-200/40 text-cyan-300 flex items-center justify-center shrink-0 group-hover:bg-cyan-500/20 shadow-[0_4px_14px_rgba(34,211,238,0.14)] transition-colors">
                   <Zap className="w-5 h-5" />
                 </div>
                 <div className="md:hidden">
@@ -802,10 +809,10 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
             {/* Card 2: SPRINT 15s */}
             <button
               onClick={() => handlePrimaryCardClick('time')}
-              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-3.5 bg-[#0a101d]/90 border border-white/8 hover:border-rose-400/45 rounded-2xl transition-all hover:-translate-y-0.5 active:scale-[0.99] text-left"
+              className="group relative flex md:flex-col items-center md:items-start justify-between gap-4 p-3.5 glass-card-interactive hover:border-rose-400/50 rounded-2xl hover:-translate-y-0.5 active:scale-[0.99] text-left"
             >
               <div className="flex items-center md:w-full md:justify-between gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-rose-500/12 border border-rose-400/25 text-rose-400 flex items-center justify-center shrink-0 group-hover:bg-rose-500/20 transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/12 border border-rose-400/30 border-t-rose-200/40 text-rose-400 flex items-center justify-center shrink-0 group-hover:bg-rose-500/20 shadow-[0_4px_14px_rgba(244,63,94,0.14)] transition-colors">
                   <Timer className="w-5 h-5" />
                 </div>
                 <div className="md:hidden">
@@ -842,13 +849,13 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
             </button>
 
             {/* Card 3: OBJETIVO / TARGET HIT (with inline Pista: Golf Verde / Carbono Pro toggle) */}
-            <div className="group relative flex flex-col justify-between p-3.5 bg-[#0a101d]/90 border border-white/8 hover:border-amber-400/45 rounded-2xl transition-all hover:-translate-y-0.5">
+            <div className="group relative flex flex-col justify-between p-3.5 glass-card-interactive hover:border-amber-400/50 rounded-2xl hover:-translate-y-0.5">
               <button
                 onClick={() => handlePrimaryCardClick('target')}
                 className="flex md:flex-col items-center md:items-start justify-between gap-4 w-full text-left flex-1"
               >
                 <div className="flex items-center md:w-full md:justify-between gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/12 border border-amber-400/25 text-amber-300 flex items-center justify-center shrink-0 group-hover:bg-amber-500/20 transition-colors">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/12 border border-amber-400/30 border-t-amber-200/40 text-amber-300 flex items-center justify-center shrink-0 group-hover:bg-amber-500/20 shadow-[0_4px_14px_rgba(251,191,36,0.14)] transition-colors">
                     <Target className="w-5 h-5" />
                   </div>
                   <div className="md:hidden">
@@ -915,10 +922,10 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playCountdownGo();
                   onStartSoloMode('streak');
                 }}
-                className="group relative p-2.5 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-orange-400/40 text-left transition-all"
+                className="group relative p-2.5 rounded-xl glass-card-interactive hover:border-orange-400/45 text-left"
               >
                 <div className="flex flex-col items-start gap-1.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-orange-500/12 border border-orange-400/25 text-orange-300 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-orange-500/12 border border-orange-400/30 border-t-orange-200/35 text-orange-300 flex items-center justify-center shrink-0">
                     <Flame className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -939,10 +946,10 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playCountdownGo();
                   onStartSoloMode('pcg');
                 }}
-                className="group relative p-2.5 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-emerald-400/40 text-left transition-all"
+                className="group relative p-2.5 rounded-xl glass-card-interactive hover:border-emerald-400/45 text-left"
               >
                 <div className="flex flex-col items-start gap-1.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-400/25 text-emerald-300 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-400/30 border-t-emerald-200/35 text-emerald-300 flex items-center justify-center shrink-0">
                     <Gauge className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -963,10 +970,10 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   audio.playClick();
                   onOpenVersusAi();
                 }}
-                className="group relative p-2.5 rounded-xl bg-[#0a101d]/75 hover:bg-[#0e172a] border border-white/8 hover:border-violet-400/40 text-left transition-all"
+                className="group relative p-2.5 rounded-xl glass-card-interactive hover:border-violet-400/45 text-left"
               >
                 <div className="flex flex-col items-start gap-1.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-violet-500/12 border border-violet-400/25 text-violet-300 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-violet-500/12 border border-violet-400/30 border-t-violet-200/35 text-violet-300 flex items-center justify-center shrink-0">
                     <Bot className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
