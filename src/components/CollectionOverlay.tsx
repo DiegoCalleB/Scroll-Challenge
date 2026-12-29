@@ -58,7 +58,7 @@ export const CollectionOverlay: React.FC<CollectionOverlayProps> = ({
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="max-w-2xl w-full p-5 sm:p-6 border border-white/10 bg-[#090f1d] rounded-3xl max-h-[88vh] flex flex-col shadow-2xl"
+        className="max-w-2xl w-full p-5 sm:p-6 glass-modal rounded-3xl max-h-[88vh] flex flex-col"
       >
         <div className="flex items-center justify-between gap-3 mb-4">
           <div>

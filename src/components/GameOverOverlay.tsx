@@ -129,14 +129,14 @@ export const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070e]/90 backdrop-blur-lg p-3 sm:p-5 overflow-y-auto"
+      className="absolute inset-0 z-40 flex items-center justify-center bg-[#04070e]/85 backdrop-blur-lg p-3 sm:p-5 overflow-y-auto"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <motion.div
         initial={{ y: 20, scale: 0.97, opacity: 0 }}
         animate={{ y: 0, scale: 1, opacity: 1 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md bg-[#090f1d] border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl my-auto"
+        className="w-full max-w-md glass-modal rounded-3xl p-5 sm:p-6 my-auto"
       >
         {/* Top Mode & Status Line */}
         <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 uppercase tracking-[0.14em] mb-2">
@@ -217,7 +217,7 @@ export const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
         </div>
 
         {/* Viral Equivalence Callout */}
-        <div className="mt-3 p-3.5 rounded-2xl bg-white/[0.03] border border-white/8 text-center">
+        <div className="mt-3 p-3.5 rounded-2xl glass-inset text-center">
           <div className="text-sm font-bold text-slate-100">{eq.headline}</div>
           <div className="text-[11px] font-mono text-slate-400 mt-0.5">{eq.detail}</div>
         </div>
@@ -377,7 +377,7 @@ export const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
               audio.playCountdownGo();
               onReplay();
             }}
-            className="w-full h-12 rounded-2xl bg-cyan-400 hover:bg-cyan-300 active:scale-[0.99] text-slate-950 font-extrabold tracking-wider text-sm uppercase flex items-center justify-center gap-2 transition-all"
+            className="w-full h-12 rounded-2xl bg-cyan-400 hover:bg-cyan-300 active:scale-[0.99] text-slate-950 font-extrabold tracking-wider text-sm uppercase flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(34,211,238,0.28)] transition-all"
           >
             <RotateCcw className="w-4 h-4" />
             <span>{lang === 'es' ? 'Jugar de nuevo' : 'Play again'}</span>
@@ -389,7 +389,7 @@ export const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
                 audio.playClick();
                 onOpenShare();
               }}
-              className="h-11 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5"
+              className="h-11 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 border-t-amber-200/45 text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>{lang === 'es' ? 'Retar / Tarjeta' : 'Challenge / Card'}</span>
@@ -399,7 +399,7 @@ export const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
                 audio.playClick();
                 onMainMenu();
               }}
-              className="h-11 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5"
+              className="h-11 rounded-xl glass-chip hover:bg-white/[0.11] text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
               <Home className="w-3.5 h-3.5" />
               <span>{lang === 'es' ? 'Menú' : 'Menu'}</span>
