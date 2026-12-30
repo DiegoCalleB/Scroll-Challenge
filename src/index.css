@@ -298,8 +298,9 @@
         font-weight: 500;
         color: rgba(148, 163, 184, 0.78);
         text-transform: uppercase;
-        letter-spacing: 0.18em;
+        letter-spacing: 0.12em;
         margin-bottom: 4px;
+        white-space: nowrap;
     }
 
     /* Bottom Telemetry Console (Hypercar Smoked Glass) */
