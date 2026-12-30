@@ -60,13 +60,15 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    // The header subtitle falls back to the local count in every scope, so
+    // keep it fresh even when the remote board is the visible one.
+    try {
+      const parsed = JSON.parse(localStorage.getItem(`sc_scores_${mode}`) || '[]');
+      setLocalScores(Array.isArray(parsed) ? parsed.slice(0, 50) : []);
+    } catch {
+      setLocalScores([]);
+    }
     if (scope === 'local') {
-      try {
-        const parsed = JSON.parse(localStorage.getItem(`sc_scores_${mode}`) || '[]');
-        setLocalScores(Array.isArray(parsed) ? parsed.slice(0, 50) : []);
-      } catch {
-        setLocalScores([]);
-      }
       setError(null);
       return;
     }
@@ -114,19 +116,21 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
         {/* Header */}
         <div className="flex justify-between items-center gap-3 mb-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-400/12 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400/12 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0">
               <Trophy className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-xl font-extrabold tracking-tight text-white leading-none truncate">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-none truncate">
                 {lang === 'es' ? 'Ranking Mundial' : 'World Rankings'}
               </h2>
-              <p className="text-xs font-mono text-slate-400 mt-1 truncate">
+              <p className="text-[11px] sm:text-xs font-mono text-slate-400 mt-1 truncate">
                 {scope === 'global' && remoteData
                   ? `${remoteData.totalPlayers} ${lang === 'es' ? 'jugadores clasificados' : 'ranked players'}`
                   : scope === 'daily' && remoteData
                     ? `${todayKey} · ${remoteData.totalPlayers} ${lang === 'es' ? 'hoy' : 'today'}`
-                    : `${localScores.length} ${lang === 'es' ? 'partidas guardadas' : 'saved local runs'}`}
+                    : lang === 'es'
+                      ? `${localScores.length} ${localScores.length === 1 ? 'partida guardada' : 'partidas guardadas'}`
+                      : `${localScores.length} saved local ${localScores.length === 1 ? 'run' : 'runs'}`}
               </p>
             </div>
           </div>
@@ -139,7 +143,7 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
                   loadData();
                 }}
                 aria-label={lang === 'es' ? 'Actualizar' : 'Refresh'}
-                className="w-11 h-11 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
+                className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -150,7 +154,7 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
                 onClose();
               }}
               aria-label={lang === 'es' ? 'Cerrar' : 'Close'}
-              className="w-11 h-11 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -373,7 +377,7 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
                         {s.nickname || 'Player'}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500">
-                        {s.date ? new Date(s.date).toLocaleDateString() : ''}
+                        {s.date ? new Date(s.date).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US') : ''}
                       </div>
                     </div>
                   </div>
