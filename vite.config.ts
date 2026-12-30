@@ -14,13 +14,25 @@ export default defineConfig(({mode}) => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg'],
         manifest: {
-          name: 'Scroll Challenge',
-          short_name: 'ScrollChalg',
-          description: 'The Ultimate Scrolling Sport',
-          theme_color: '#082f49',
-          background_color: '#000000',
+          name: 'Scroll Challenge: El deporte de scroll definitivo',
+          short_name: 'Scroll Challenge',
+          description: 'El deporte de scroll definitivo: un juego de física con motor de fricción, clasificaciones globales y estética neón.',
+          lang: 'es',
+          theme_color: '#04070e',
+          background_color: '#04070e',
           display: 'standalone',
+          orientation: 'portrait',
           icons: [
+            {
+              src: 'icons/icon-192.png',
+              sizes: '192x192',
+              type: 'image/png'
+            },
+            {
+              src: 'icons/icon-512.png',
+              sizes: '512x512',
+              type: 'image/png'
+            },
             {
               src: 'icon.svg',
               sizes: 'any',

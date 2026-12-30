@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { AuthRequest, optionalAuth, requireAuth } from './src/middleware/auth.ts';
@@ -295,7 +296,19 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(compression());
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          // Vite fingerprints everything under /assets: it can be cached
+          // forever. The HTML shell and the rest stay revalidatable so a
+          // new deploy is picked up immediately.
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
