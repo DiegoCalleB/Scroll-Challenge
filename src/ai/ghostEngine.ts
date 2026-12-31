@@ -5,6 +5,8 @@
  * Biomechanical Ghost Rival AI Engine (dt-normalized for 60Hz–240Hz fairness)
  */
 
+import { targetAccuracy2D } from '../game/targetScoring';
+
 export type GhostDifficulty = 'novice' | 'pro' | 'legend';
 
 export const GHOST_DIFFICULTY_FACTOR: Record<GhostDifficulty, number> = {
@@ -16,6 +18,7 @@ export const GHOST_DIFFICULTY_FACTOR: Record<GhostDifficulty, number> = {
 export interface GhostState {
   depth: number;
   velocity: number;
+  lateralCm: number;
   targetDepth: number;
   swipesLeft: number;
   isFinished: boolean;
@@ -28,6 +31,10 @@ export interface GhostState {
 export class GhostEngine {
   private depth: number = 0;
   private velocity: number = 0;
+  private lateralCm: number = 0;
+  private lateralVel: number = 0;
+  private holeLateralCm: number = 0;
+  private hasHoleLateral: boolean = false;
   private targetDepth: number = 50;
   private mode: 'dive' | 'time' | 'target' | 'pcg' = 'dive';
   private swipesLeft: number = 1;
@@ -53,11 +60,16 @@ export class GhostEngine {
   public init(
     mode: 'dive' | 'time' | 'target' | 'pcg',
     targetDepth: number = 50,
-    difficulty?: GhostDifficulty
+    difficulty?: GhostDifficulty,
+    holeLateralCm?: number
   ): void {
     if (difficulty) this.setDifficulty(difficulty);
     this.depth = 0;
     this.velocity = 0;
+    this.lateralCm = 0;
+    this.lateralVel = 0;
+    this.holeLateralCm = holeLateralCm ?? 0;
+    this.hasHoleLateral = holeLateralCm !== undefined;
     this.mode = mode;
     this.targetDepth = targetDepth;
     this.swipesLeft = mode === 'target' ? 3 : mode === 'time' ? 999 : 1;
@@ -92,6 +104,17 @@ export class GhostEngine {
       this.velocity *= Math.pow(friction, frameScale);
       if (this.velocity < 0.05) this.velocity = 0;
       this.depth += this.velocity * 0.05 * frameScale;
+    }
+
+    // Lateral coasting mirrors the depth physics so the ghost's ball
+    // travels in a straight line along its launch direction, like the
+    // player's.
+    if (this.hasHoleLateral && this.lateralVel !== 0) {
+      const depthFriction = Math.min(0.02, this.depth * 0.00005);
+      const friction = Math.max(0.85, 0.985 - depthFriction);
+      this.lateralVel *= Math.pow(friction, frameScale);
+      if (Math.abs(this.lateralVel) < 0.05) this.lateralVel = 0;
+      this.lateralCm += this.lateralVel * 0.05 * frameScale;
     }
 
     // Decision logic
@@ -134,6 +157,16 @@ export class GhostEngine {
       else if (this.swipesLeft === 1) plannedFraction = 0.85;
 
       this.velocity = Math.max(1.8, requiredVelocity * plannedFraction * (1 + motorNoise));
+
+      if (this.hasHoleLateral) {
+        // Aim at the hole with a per-flick aim error that shrinks with
+        // difficulty: novice ±3.5 cm, pro ±1.5 cm, legend ±0.4 cm.
+        const aimError = (Math.random() - 0.5) * 2 * (1 - this.difficultyFactor) * 10;
+        const aimPoint = this.holeLateralCm + aimError;
+        const lateralNoise = (Math.random() - 0.5) * 2 * humanErrorPercent;
+        this.lateralVel =
+          ((aimPoint - this.lateralCm) / 3.33) * plannedFraction * (1 + lateralNoise);
+      }
       this.nextFlickScheduledTime = currentTime + 750 + Math.random() * 350;
     } else {
       // 15s Sprint: rhythmic human flicks tuned so the ghost doesn't instantly overheat
@@ -147,20 +180,25 @@ export class GhostEngine {
   public getState(): GhostState {
     let acc = 0;
     if (this.targetDepth > 0) {
-      const rd = parseFloat(this.depth.toFixed(1));
-      const rt = parseFloat(this.targetDepth.toFixed(1));
-      const diff = parseFloat((rd - rt).toFixed(1));
-      acc =
-        Math.abs(diff) <= 0.2
-          ? 100
-          : diff > 0.2
-            ? 0
-            : parseFloat(((this.depth / this.targetDepth) * 100).toFixed(1));
+      if (this.hasHoleLateral) {
+        acc = targetAccuracy2D(this.depth, this.targetDepth, this.lateralCm, this.holeLateralCm);
+      } else {
+        const rd = parseFloat(this.depth.toFixed(1));
+        const rt = parseFloat(this.targetDepth.toFixed(1));
+        const diff = parseFloat((rd - rt).toFixed(1));
+        acc =
+          Math.abs(diff) <= 0.2
+            ? 100
+            : diff > 0.2
+              ? 0
+              : parseFloat(((this.depth / this.targetDepth) * 100).toFixed(1));
+      }
     }
 
     return {
       depth: parseFloat(this.depth.toFixed(1)),
       velocity: parseFloat(this.velocity.toFixed(1)),
+      lateralCm: parseFloat(this.lateralCm.toFixed(1)),
       targetDepth: this.targetDepth,
       swipesLeft: this.swipesLeft,
       isFinished: this.isFinished,

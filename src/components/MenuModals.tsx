@@ -337,7 +337,7 @@ export const HowToPlayOverlay: React.FC<{ lang: Language; onClose: () => void }>
           },
           {
             title: 'Objetivo y Racha Infinita',
-            desc: 'Clava la distancia exacta sin pasarte (si te pasas pierdes). En Racha Infinita cada diana encoge el margen.',
+            desc: 'Clava la distancia exacta sin pasarte (si te pasas pierdes). En el green el hoyo puede estar desplazado a un lado: inclina el flick en diagonal para apuntar. En Racha Infinita cada diana encoge el margen.',
           },
           {
             title: 'Pista Turbo y Duelo IA',
@@ -355,7 +355,7 @@ export const HowToPlayOverlay: React.FC<{ lang: Language; onClose: () => void }>
           },
           {
             title: 'Target Match & Endless Streak',
-            desc: 'Stop right on the target without overshooting. Endless Streak tightens tolerance after every hit.',
+            desc: 'Stop right on the target without overshooting. On the green the hole may sit off to one side: angle your flick diagonally to aim. Endless Streak tightens tolerance after every hit.',
           },
           {
             title: 'Turbo Track & Ghost AI',

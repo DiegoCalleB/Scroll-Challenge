@@ -20,7 +20,12 @@ import { AgeRange, DEFAULT_AGE_RANGE } from './game/punishments';
 import {
   targetDeltaCm as computeTargetDeltaCm,
   isPerfectTargetHit,
+  isPerfectTargetHit2D,
+  targetAccuracy2D,
   attemptFeedbackText,
+  attemptFeedbackText2D,
+  computeHoleLateralCm,
+  BALL_LATERAL_LIMIT_CM,
   holeSinkProgress,
   HOLE_SINK_DURATION_MS,
 } from './game/targetScoring';
@@ -122,14 +127,22 @@ function getTodayUtcKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function getDailyChallengeInfo(dateKey: string): { dayNumber: number; targetDepth: number } {
+function getDailyChallengeInfo(dateKey: string): {
+  dayNumber: number;
+  targetDepth: number;
+  holeLateralCm: number;
+} {
   const epoch = Date.UTC(2025, 0, 1);
   const [y, m, d] = dateKey.split('-').map((n) => parseInt(n, 10));
   const current = Date.UTC(y, (m || 1) - 1, d || 1);
   const dayNumber = Math.max(1, Math.floor((current - epoch) / 86400000) + 1);
   const hash = Math.abs(Math.sin(dayNumber * 12.9898) * 43758.5453) % 1;
   const targetDepth = parseFloat((35 + hash * 80).toFixed(1));
-  return { dayNumber, targetDepth };
+  // Same hole for everyone today: a second, independent hash drives the
+  // lateral offset so the daily challenge is identical for all players.
+  const latHash = Math.abs(Math.sin(dayNumber * 39.478) * 28001.8384) % 1;
+  const holeLateralCm = computeHoleLateralCm(targetDepth, latHash * 2 - 1);
+  return { dayNumber, targetDepth, holeLateralCm };
 }
 
 function loadLocalBest(mode: CompetitiveMode): number {
@@ -222,6 +235,7 @@ interface PartyRuntime {
   totalRounds: number;
   ageRange: AgeRange;
   targetDepth: number;
+  holeLateralCm: number;
   scores: PartyRoundScore[];
   cumulativePoints: Record<number, number>;
 }
@@ -237,6 +251,9 @@ interface GameEngineState {
   hasStarted: boolean;
   depth: number;
   velocity: number;
+  holeLateralCm: number;
+  ballLateralCm: number;
+  lateralVel: number;
   peakSpeed: number;
   timeLeft: number;
   swipesLeft: number;
@@ -266,6 +283,7 @@ interface GameEngineState {
   pointerStartY: number;
   pointerX: number;
   pointerY: number;
+  lastPointerX: number;
   lastPointerY: number;
   lastPointerTime: number;
   recentSwipeVel: number;
@@ -438,6 +456,7 @@ export default function App() {
     timeLeft: 15,
     swipesLeft: 1,
     targetDepth: 50,
+    holeLateralCm: 0,
     streakCount: 0,
     streakThreshold: 90,
     heat: 0,
@@ -478,6 +497,7 @@ export default function App() {
     totalRounds: 1,
     ageRange: DEFAULT_AGE_RANGE,
     targetDepth: 60,
+    holeLateralCm: 0,
     scores: [],
     cumulativePoints: {},
   });
@@ -522,6 +542,9 @@ export default function App() {
     hasStarted: false,
     depth: 0,
     velocity: 0,
+    holeLateralCm: 0,
+    ballLateralCm: 0,
+    lateralVel: 0,
     peakSpeed: 0,
     timeLeft: 15,
     swipesLeft: 1,
@@ -551,6 +574,7 @@ export default function App() {
     pointerStartY: 0,
     pointerX: 0,
     pointerY: 0,
+    lastPointerX: 0,
     lastPointerY: 0,
     lastPointerTime: 0,
     recentSwipeVel: 0,
@@ -761,6 +785,7 @@ export default function App() {
       isDaily?: boolean;
       golfMode?: boolean;
       targetDepth?: number;
+      holeLateralCm?: number;
       isVersusAi?: boolean;
       aiDifficulty?: GhostDifficulty;
       pcgSeed?: number;
@@ -788,10 +813,29 @@ export default function App() {
       const pcgFeatures =
         mode === 'pcg' ? pcgRef.current.generateCorridor(950, pcgSeed) : [];
 
+      // Golf aiming: the hole may sit off the centre line in the golf
+      // target modes (Objetivo and the daily). Deep-link challenges were
+      // created under the classic straight-ahead rules, so they keep a
+      // centred hole.
+      const isGolfTarget = Boolean(opts.golfMode) && (mode === 'target' || isDaily);
+      const holeLateralCm = !isGolfTarget
+        ? 0
+        : opts.challenge
+          ? 0
+          : (opts.holeLateralCm ??
+            (isDaily
+              ? dailyInfo.holeLateralCm
+              : computeHoleLateralCm(targetDepth, Math.random() * 2 - 1)));
+
       const isVersusAi = Boolean(opts.isVersusAi);
       const aiDiff = opts.aiDifficulty || 'pro';
       if (isVersusAi) {
-        ghostRef.current.init(mode === 'streak' ? 'target' : mode, targetDepth, aiDiff);
+        ghostRef.current.init(
+          mode === 'streak' ? 'target' : mode,
+          targetDepth,
+          aiDiff,
+          isGolfTarget ? holeLateralCm : undefined
+        );
       }
 
       if (opts.challenge !== undefined) {
@@ -810,6 +854,9 @@ export default function App() {
       st.hasStarted = false;
       st.depth = 0;
       st.velocity = 0;
+      st.holeLateralCm = holeLateralCm;
+      st.ballLateralCm = 0;
+      st.lateralVel = 0;
       st.peakSpeed = 0;
       st.timeLeft = 15;
       st.swipesLeft =
@@ -876,6 +923,7 @@ export default function App() {
         timeLeft: 15,
         swipesLeft: st.swipesLeft,
         targetDepth,
+        holeLateralCm: st.holeLateralCm,
         streakCount: 0,
         streakThreshold: 90,
         heat: 0,
@@ -908,11 +956,13 @@ export default function App() {
     const targetDiff = parseFloat((rd - rt).toFixed(1));
     const targetAcc =
       st.targetDepth > 0
-        ? Math.abs(targetDiff) <= TARGET_PERFECT_TOLERANCE_CM
-          ? 100
-          : targetDiff > TARGET_PERFECT_TOLERANCE_CM
-            ? 0
-            : parseFloat(((st.depth / st.targetDepth) * 100).toFixed(1))
+        ? st.golfMode && (st.mode === 'target' || st.isDaily)
+          ? targetAccuracy2D(st.depth, st.targetDepth, st.ballLateralCm, st.holeLateralCm)
+          : Math.abs(targetDiff) <= TARGET_PERFECT_TOLERANCE_CM
+            ? 100
+            : targetDiff > TARGET_PERFECT_TOLERANCE_CM
+              ? 0
+              : parseFloat(((st.depth / st.targetDepth) * 100).toFixed(1))
         : 0;
 
     // 1. PARTY MODE 2.0 TURN COMPLETION
@@ -934,6 +984,7 @@ export default function App() {
         name: pName,
         depth: rd,
         acc: scoreMetric,
+        ballLateralCm: parseFloat(st.ballLateralCm.toFixed(1)),
       });
 
       if (pr.currentPlayerIdx + 1 < pr.numPlayers) {
@@ -1201,6 +1252,7 @@ export default function App() {
     st.pointerStartY = e.clientY;
     st.pointerX = e.clientX;
     st.pointerY = e.clientY;
+    st.lastPointerX = e.clientX;
     st.lastPointerY = e.clientY;
     st.lastPointerTime = performance.now();
     st.recentSwipeVel = 0;
@@ -1229,8 +1281,16 @@ export default function App() {
 
     const dt = Math.max(now - st.lastPointerTime, 1);
     const dy = e.clientY - st.lastPointerY; // negative when scrolling/flicking upward
+    const dx = e.clientX - st.lastPointerX;
     if (dy < 0) {
       const instantVel = (-dy / dt) * 2;
+      // Golf aiming: in the golf target modes the flick's horizontal
+      // component steers the ball with the same smoothing as the power,
+      // so a diagonal flick launches the ball diagonally.
+      if (st.golfMode && (st.mode === 'target' || st.isDaily)) {
+        const instantVelX = (dx / dt) * 2;
+        st.lateralVel = st.lateralVel * 0.7 + instantVelX * 0.3;
+      }
       if (-dy > 2) {
         if (!st.hasStarted) {
           st.hasStarted = true;
@@ -1253,6 +1313,7 @@ export default function App() {
 
     st.pointerX = e.clientX;
     st.pointerY = e.clientY;
+    st.lastPointerX = e.clientX;
     st.lastPointerY = e.clientY;
     st.lastPointerTime = now;
     st.trailPoints.push({ x: e.clientX, y: e.clientY, alpha: 1 });
@@ -1273,6 +1334,13 @@ export default function App() {
     if (!st.hasStarted) {
       st.hasStarted = true;
       st.startTimestamp = performance.now();
+    }
+
+    // Cap the launch angle in golf: at most ~39° off the centre line, so
+    // a sideways drag can never become a purely horizontal launch.
+    if (st.golfMode && (st.mode === 'target' || st.isDaily)) {
+      const maxLat = Math.abs(st.velocity) * 0.8;
+      st.lateralVel = Math.max(-maxLat, Math.min(maxLat, st.lateralVel));
     }
 
     if (Math.abs(st.velocity) > 5) {
@@ -1653,8 +1721,16 @@ export default function App() {
                 const baseLoss = 1 - baseFriction;
                 const effectiveFriction = Math.max(0.82, Math.min(0.994, 1 - baseLoss * pcgFactor));
                 st.velocity *= Math.pow(effectiveFriction, frameScale);
+                // Golf aiming: the lateral velocity coasts with the exact
+                // same friction, so the ball keeps its launch direction
+                // until it stops.
+                if (st.golfMode && (st.mode === 'target' || st.isDaily) && st.lateralVel !== 0) {
+                  st.lateralVel *= Math.pow(effectiveFriction, frameScale);
+                  if (Math.abs(st.lateralVel) < 0.05) st.lateralVel = 0;
+                }
               }
               if (Math.abs(st.velocity) < 0.05) st.velocity = 0;
+              if (st.velocity === 0) st.lateralVel = 0;
             }
 
             // Thermal overheating disabled — unrestricted high-speed flywheel in Sprint 15s
@@ -1662,6 +1738,19 @@ export default function App() {
             st.jammed = false;
 
             // Displacement, micro-haptic ticks & live crossing celebrations
+            if (
+              st.golfMode &&
+              (st.mode === 'target' || st.isDaily) &&
+              st.lateralVel !== 0
+            ) {
+              st.ballLateralCm = Math.max(
+                -BALL_LATERAL_LIMIT_CM,
+                Math.min(
+                  BALL_LATERAL_LIMIT_CM,
+                  st.ballLateralCm + st.lateralVel * 0.05 * frameScale
+                )
+              );
+            }
             if (st.velocity > 0) {
               const deltaCm = st.velocity * 0.05 * frameScale;
               st.depth += deltaCm;
@@ -1676,8 +1765,10 @@ export default function App() {
               // Ambient high-speed rail sparks OR golf turf grass kickup
               if (st.golfMode && (st.mode === 'target' || st.isDaily)) {
                 if (st.velocity > 8 && Math.random() < 0.35 * frameScale) {
+                  const latPxPerCm =
+                    (Math.min(460, W - 36) / 2 - 28) / BALL_LATERAL_LIMIT_CM;
                   st.particles.push({
-                    x: W / 2 + (Math.random() - 0.5) * 16,
+                    x: W / 2 + st.ballLateralCm * latPxPerCm + (Math.random() - 0.5) * 16,
                     y: H * 0.44 + 12,
                     vx: (Math.random() - 0.5) * 2.2,
                     vy: 1.5 + st.velocity * 0.14,
@@ -1847,7 +1938,15 @@ export default function App() {
               ? computeTargetDeltaCm(st.depth, st.targetDepth)
               : 0;
             const inPerfectZone =
-              isTargetLike && isPerfectTargetHit(st.depth, st.targetDepth);
+              isTargetLike &&
+              (st.golfMode && (st.mode === 'target' || st.isDaily)
+                ? isPerfectTargetHit2D(
+                    st.depth,
+                    st.targetDepth,
+                    st.ballLateralCm,
+                    st.holeLateralCm
+                  )
+                : isPerfectTargetHit(st.depth, st.targetDepth));
             const overshot =
               isTargetLike && targetDeltaCm > TARGET_PERFECT_TOLERANCE_CM;
 
@@ -1915,11 +2014,20 @@ export default function App() {
                 !overshot
               ) {
                 st.wasMoving = false;
-                const fb = attemptFeedbackText(
-                  st.depth,
-                  st.targetDepth,
-                  langRef.current === 'en' ? 'en' : 'es'
-                );
+                const fb =
+                  st.golfMode && (st.mode === 'target' || st.isDaily)
+                    ? attemptFeedbackText2D(
+                        st.depth,
+                        st.targetDepth,
+                        st.ballLateralCm,
+                        st.holeLateralCm,
+                        langRef.current === 'en' ? 'en' : 'es'
+                      )
+                    : attemptFeedbackText(
+                        st.depth,
+                        st.targetDepth,
+                        langRef.current === 'en' ? 'en' : 'es'
+                      );
                 if (fb) {
                   st.activeFeatureBanner = {
                     text: fb,
@@ -2110,6 +2218,11 @@ export default function App() {
       const trackWidth = Math.min(460, W - 36);
       const trackLeft = (W - trackWidth) / 2;
       const trackRight = trackLeft + trackWidth;
+      // Lateral cm-to-px scale for golf aiming: the ball's full lateral
+      // range maps onto the fairway, stopping short of the collar.
+      const latPxPerCm = (trackWidth / 2 - 28) / BALL_LATERAL_LIMIT_CM;
+      const holeX = W / 2 + st.holeLateralCm * latPxPerCm;
+      const ballLatX = W / 2 + st.ballLateralCm * latPxPerCm;
 
       if (!isIdleMenu && st.golfMode && (st.mode === 'target' || st.isDaily)) {
         /* ================================================================== */
@@ -2261,7 +2374,16 @@ export default function App() {
           aimGrad.addColorStop(0.5, 'rgba(52, 211, 153, 0.075)');
           aimGrad.addColorStop(1, 'rgba(52, 211, 153, 0.015)');
           ctx.fillStyle = aimGrad;
-          ctx.fillRect(W / 2 - 18, aimTop, 36, reticleY - aimTop);
+          // The corridor leans from the tee (centre) toward the hole's
+          // lateral position, so the aim line is visible before the cup
+          // scrolls into view.
+          ctx.beginPath();
+          ctx.moveTo(W / 2 - 18, reticleY);
+          ctx.lineTo(holeX - 18, aimTop);
+          ctx.lineTo(holeX + 18, aimTop);
+          ctx.lineTo(W / 2 + 18, reticleY);
+          ctx.closePath();
+          ctx.fill();
 
           // Subtle animated chevron arrows inside the putting aim line
           const chevShift = (now * 0.04) % 28;
@@ -2269,10 +2391,12 @@ export default function App() {
           ctx.lineWidth = 1.5;
           ctx.lineCap = 'round';
           for (let cy = reticleY - 24 - chevShift; cy > aimTop + 26; cy -= 28) {
+            const t = (reticleY - cy) / Math.max(1, reticleY - aimTop);
+            const cx = W / 2 + (holeX - W / 2) * t;
             ctx.beginPath();
-            ctx.moveTo(W / 2 - 7, cy + 4);
-            ctx.lineTo(W / 2, cy - 3);
-            ctx.lineTo(W / 2 + 7, cy + 4);
+            ctx.moveTo(cx - 7, cy + 4);
+            ctx.lineTo(cx, cy - 3);
+            ctx.lineTo(cx + 7, cy + 4);
             ctx.stroke();
           }
         }
@@ -2282,10 +2406,15 @@ export default function App() {
         // the player always knows how far the hole is.
         if (holeY < -40) {
           const remainingCm = Math.max(0, st.targetDepth - effectiveDepth);
+          const latAbs = Math.abs(st.holeLateralCm);
+          const latSuffix =
+            latAbs >= 2
+              ? ` · ${latAbs.toFixed(0)} CM ${st.holeLateralCm > 0 ? '→' : '←'}`
+              : '';
           const label =
             langRef.current === 'es'
-              ? `⛳ HOYO A ${remainingCm.toFixed(0)} CM`
-              : `⛳ HOLE ${remainingCm.toFixed(0)} CM AWAY`;
+              ? `⛳ HOYO A ${remainingCm.toFixed(0)} CM${latSuffix}`
+              : `⛳ HOLE ${remainingCm.toFixed(0)} CM AWAY${latSuffix}`;
           ctx.save();
           ctx.font = '800 12px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
@@ -2354,7 +2483,7 @@ export default function App() {
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.ellipse(
-              W / 2,
+              holeX,
               holeY,
               Math.max(48, tolRadiusPx * mult),
               Math.max(36, tolRadiusPx * mult * 0.78),
@@ -2367,10 +2496,10 @@ export default function App() {
 
           // Radial Emerald Tolerance Halo
           const halo = ctx.createRadialGradient(
-            W / 2,
+            holeX,
             holeY,
             8,
-            W / 2,
+            holeX,
             holeY,
             Math.max(40, tolRadiusPx)
           );
@@ -2379,7 +2508,7 @@ export default function App() {
           halo.addColorStop(1, 'rgba(16, 185, 129, 0)');
           ctx.fillStyle = halo;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, Math.max(40, tolRadiusPx), 0, Math.PI * 2);
+          ctx.arc(holeX, holeY, Math.max(40, tolRadiusPx), 0, Math.PI * 2);
           ctx.fill();
 
           // Tolerance Ring Dashed Perimeter
@@ -2388,50 +2517,50 @@ export default function App() {
           ctx.lineWidth = 1.6;
           ctx.setLineDash([7, 5]);
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, Math.max(26, tolRadiusPx), 0, Math.PI * 2);
+          ctx.arc(holeX, holeY, Math.max(26, tolRadiusPx), 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
 
           // Soft Recessed Turf Depression Shadow around Cup Perimeter
-          const lipHalo = ctx.createRadialGradient(W / 2, holeY, 19, W / 2, holeY, 31);
+          const lipHalo = ctx.createRadialGradient(holeX, holeY, 19, holeX, holeY, 31);
           lipHalo.addColorStop(0, 'rgba(1, 10, 4, 0.72)');
           lipHalo.addColorStop(0.55, 'rgba(2, 16, 8, 0.34)');
           lipHalo.addColorStop(1, 'rgba(2, 16, 8, 0)');
           ctx.fillStyle = lipHalo;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 31, 0, Math.PI * 2);
+          ctx.arc(holeX, holeY, 31, 0, Math.PI * 2);
           ctx.fill();
 
           // Sharp Cut-Turf Rim Bevel (darker top-left cut wall, sunlit bottom-right catch edge)
-          const cutRim = ctx.createLinearGradient(W / 2 - 22, holeY - 22, W / 2 + 22, holeY + 22);
+          const cutRim = ctx.createLinearGradient(holeX - 22, holeY - 22, holeX + 22, holeY + 22);
           cutRim.addColorStop(0, '#020c05');
           cutRim.addColorStop(0.5, '#072411');
           cutRim.addColorStop(1, '#34d399');
           ctx.fillStyle = cutRim;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 24.4, 0, Math.PI * 2);
+          ctx.arc(holeX, holeY, 24.4, 0, Math.PI * 2);
           ctx.fill();
 
           // Recessed White PVC Cup Liner with directional cylindrical lighting
-          const pvcLiner = ctx.createLinearGradient(W / 2 - 20, holeY - 20, W / 2 + 20, holeY + 20);
+          const pvcLiner = ctx.createLinearGradient(holeX - 20, holeY - 20, holeX + 20, holeY + 20);
           pvcLiner.addColorStop(0, '#64748b');
           pvcLiner.addColorStop(0.42, '#cbd5e1');
           pvcLiner.addColorStop(0.82, '#f8fafc');
           pvcLiner.addColorStop(1, '#ffffff');
           ctx.fillStyle = pvcLiner;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 21.8, 0, Math.PI * 2);
+          ctx.arc(holeX, holeY, 21.8, 0, Math.PI * 2);
           ctx.fill();
 
           // Deep 3D Conical Cup Interior Shadow Gradient (offset down-right for top-left key light)
-          const cupInterior = ctx.createRadialGradient(W / 2 - 3, holeY - 2, 2, W / 2 + 2, holeY + 2, 21);
+          const cupInterior = ctx.createRadialGradient(holeX - 3, holeY - 2, 2, holeX + 2, holeY + 2, 21);
           cupInterior.addColorStop(0, '#010302');
           cupInterior.addColorStop(0.62, '#020804');
           cupInterior.addColorStop(0.86, '#0f172a');
           cupInterior.addColorStop(1, '#334155');
           ctx.fillStyle = cupInterior;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY + 1.4, 19.6, 0, Math.PI * 2);
+          ctx.arc(holeX, holeY + 1.4, 19.6, 0, Math.PI * 2);
           ctx.fill();
 
           // Crisp Sunlit Rim-Light Arc on Bottom-Right Cup Lip
@@ -2439,51 +2568,51 @@ export default function App() {
           ctx.strokeStyle = 'rgba(236, 253, 245, 0.58)';
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 23.2, -0.15, Math.PI * 0.65);
+          ctx.arc(holeX, holeY, 23.2, -0.15, Math.PI * 0.65);
           ctx.stroke();
           // Subtle Dark Inner Top-Left Rim Occlusion
           ctx.strokeStyle = 'rgba(0, 0, 0, 0.68)';
           ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY + 0.6, 20.1, Math.PI * 0.88, Math.PI * 1.75);
+          ctx.arc(holeX, holeY + 0.6, 20.1, Math.PI * 0.88, Math.PI * 1.75);
           ctx.stroke();
           ctx.restore();
 
           // Polished Metallic Pin Ferrule Socket at Center of Cup
-          const ferruleGrad = ctx.createRadialGradient(W / 2 - 1, holeY + 1, 0.5, W / 2, holeY + 2, 4.4);
+          const ferruleGrad = ctx.createRadialGradient(holeX - 1, holeY + 1, 0.5, holeX, holeY + 2, 4.4);
           ferruleGrad.addColorStop(0, '#f8fafc');
           ferruleGrad.addColorStop(0.55, '#94a3b8');
           ferruleGrad.addColorStop(1, '#1e293b');
           ctx.fillStyle = ferruleGrad;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY + 2, 4.2, 0, Math.PI * 2);
+          ctx.arc(holeX, holeY + 2, 4.2, 0, Math.PI * 2);
           ctx.fill();
 
           // Soft Ground Shadow of Flagstick & Waving Flag
           const wave1 = Math.sin(now * 0.0065) * 4.2;
           const wave2 = Math.cos(now * 0.009) * 3.0;
           ctx.save();
-          const shadowPoleGrad = ctx.createLinearGradient(W / 2, holeY + 2, W / 2 + 54, holeY - 28);
+          const shadowPoleGrad = ctx.createLinearGradient(holeX, holeY + 2, holeX + 54, holeY - 28);
           shadowPoleGrad.addColorStop(0, 'rgba(0, 0, 0, 0.44)');
           shadowPoleGrad.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
           ctx.strokeStyle = shadowPoleGrad;
           ctx.lineWidth = 4.2;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(W / 2, holeY + 2);
-          ctx.lineTo(W / 2 + 48, holeY - 26);
+          ctx.moveTo(holeX, holeY + 2);
+          ctx.lineTo(holeX + 48, holeY - 26);
           ctx.stroke();
           ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
           ctx.beginPath();
-          ctx.moveTo(W / 2 + 48, holeY - 26);
-          ctx.lineTo(W / 2 + 76, holeY - 18 + wave1 * 0.4);
-          ctx.lineTo(W / 2 + 38, holeY - 19);
+          ctx.moveTo(holeX + 48, holeY - 26);
+          ctx.lineTo(holeX + 76, holeY - 18 + wave1 * 0.4);
+          ctx.lineTo(holeX + 38, holeY - 19);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
 
           // Tournament Cylindrical Shaded Fiberglass Flagstick
-          const poleGrad = ctx.createLinearGradient(W / 2 - 2.2, holeY, W / 2 + 2.2, holeY);
+          const poleGrad = ctx.createLinearGradient(holeX - 2.2, holeY, holeX + 2.2, holeY);
           poleGrad.addColorStop(0, '#94a3b8');
           poleGrad.addColorStop(0.38, '#ffffff');
           poleGrad.addColorStop(0.75, '#cbd5e1');
@@ -2492,28 +2621,28 @@ export default function App() {
           ctx.lineWidth = 3.2;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(W / 2, holeY + 2);
-          ctx.lineTo(W / 2, holeY - 94);
+          ctx.moveTo(holeX, holeY + 2);
+          ctx.lineTo(holeX, holeY - 94);
           ctx.stroke();
 
           // Multi-Fold Cloth-Simulated Pennant Flag with Dynamic Sunlit Ridge & Fold Shading
           ctx.save();
           ctx.beginPath();
-          ctx.moveTo(W / 2, holeY - 93);
+          ctx.moveTo(holeX, holeY - 93);
           ctx.bezierCurveTo(
-            W / 2 + 16,
+            holeX + 16,
             holeY - 94 + wave1,
-            W / 2 + 30,
+            holeX + 30,
             holeY - 80 - wave2,
-            W / 2 + 47,
+            holeX + 47,
             holeY - 79 + wave1
           );
-          ctx.quadraticCurveTo(W / 2 + 24, holeY - 68 - wave2, W / 2, holeY - 65);
+          ctx.quadraticCurveTo(holeX + 24, holeY - 68 - wave2, holeX, holeY - 65);
           ctx.closePath();
 
           // Base crimson-to-ruby fabric gradient
           const foldShift = 0.32 + 0.14 * Math.sin(now * 0.0065);
-          const flagGrad = ctx.createLinearGradient(W / 2, holeY - 93, W / 2 + 47, holeY - 74);
+          const flagGrad = ctx.createLinearGradient(holeX, holeY - 93, holeX + 47, holeY - 74);
           flagGrad.addColorStop(0, '#b91c1c');
           flagGrad.addColorStop(Math.max(0.12, foldShift - 0.14), '#ef4444');
           flagGrad.addColorStop(foldShift, '#fda4af');
@@ -2524,16 +2653,16 @@ export default function App() {
 
           // Clipped internal cloth fold trough shadow & sunlit crest highlight
           ctx.clip();
-          const foldShadowGrad = ctx.createLinearGradient(W / 2, holeY - 94, W / 2, holeY - 65);
+          const foldShadowGrad = ctx.createLinearGradient(holeX, holeY - 94, holeX, holeY - 65);
           foldShadowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
           foldShadowGrad.addColorStop(0.32, 'rgba(255, 255, 255, 0)');
           foldShadowGrad.addColorStop(0.78, 'rgba(69, 10, 10, 0.28)');
           foldShadowGrad.addColorStop(1, 'rgba(69, 10, 10, 0.52)');
           ctx.fillStyle = foldShadowGrad;
-          ctx.fillRect(W / 2, holeY - 98, 52, 38);
+          ctx.fillRect(holeX, holeY - 98, 52, 38);
 
           // Soft specular fold wave band moving across fabric
-          const waveCrestX = W / 2 + 18 + wave1 * 1.6;
+          const waveCrestX = holeX + 18 + wave1 * 1.6;
           const crestGrad = ctx.createLinearGradient(waveCrestX - 9, 0, waveCrestX + 9, 0);
           crestGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
           crestGrad.addColorStop(0.5, 'rgba(255, 241, 242, 0.26)');
@@ -2547,26 +2676,26 @@ export default function App() {
           ctx.strokeStyle = 'rgba(255, 228, 230, 0.52)';
           ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.moveTo(W / 2 + 1, holeY - 92.5);
+          ctx.moveTo(holeX + 1, holeY - 92.5);
           ctx.bezierCurveTo(
-            W / 2 + 16,
+            holeX + 16,
             holeY - 93.5 + wave1,
-            W / 2 + 30,
+            holeX + 30,
             holeY - 79.5 - wave2,
-            W / 2 + 46,
+            holeX + 46,
             holeY - 78.5 + wave1
           );
           ctx.stroke();
           ctx.restore();
 
           // Specular Gold Finial Ball on Top of Flagstick
-          const finialGrad = ctx.createRadialGradient(W / 2 - 1, holeY - 96, 0.5, W / 2, holeY - 95, 3.6);
+          const finialGrad = ctx.createRadialGradient(holeX - 1, holeY - 96, 0.5, holeX, holeY - 95, 3.6);
           finialGrad.addColorStop(0, '#fef9c3');
           finialGrad.addColorStop(0.55, '#fbbf24');
           finialGrad.addColorStop(1, '#92400e');
           ctx.fillStyle = finialGrad;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY - 95, 3.5, 0, Math.PI * 2);
+          ctx.arc(holeX, holeY - 95, 3.5, 0, Math.PI * 2);
           ctx.fill();
 
           // Target Distance Readout
@@ -2575,7 +2704,7 @@ export default function App() {
           ctx.textAlign = 'center';
           ctx.fillText(
             `${langRef.current === 'es' ? 'HOYO' : 'HOLE'}: ${st.targetDepth.toFixed(1)} cm`,
-            W / 2,
+            holeX,
             holeY + 39
           );
         }
@@ -2586,7 +2715,10 @@ export default function App() {
           pr.scores.forEach((sc, idx) => {
             const bCol = PARTY_BALL_COLORS[(sc.player - 1) % PARTY_BALL_COLORS.length];
             const laneOffset = ((idx % 5) - 2) * 34 + (idx % 2 === 0 ? 18 : -18);
-            const bx = W / 2 + laneOffset;
+            const bx =
+              sc.ballLateralCm !== undefined
+                ? W / 2 + sc.ballLateralCm * latPxPerCm
+                : W / 2 + laneOffset;
             const by = reticleY - (sc.depth - effectiveDepth) * PIXELS_PER_CM;
 
             if (by >= -30 && by <= H + 30) {
@@ -2638,7 +2770,7 @@ export default function App() {
         // 11. GHOST AI RIVAL GOLF BALL (fast cached additive glow instead of shadowBlur)
         if (st.isVersusAi) {
           const g = ghostRef.current.getState();
-          const gx = W / 2 + 44;
+          const gx = W / 2 + g.lateralCm * latPxPerCm;
           const gy = reticleY - (g.depth - effectiveDepth) * PIXELS_PER_CM;
           if (gy >= -30 && gy <= H + 30) {
             ctx.save();
@@ -2670,14 +2802,16 @@ export default function App() {
 
         // 12. ACTIVE PLAYER PHOTOREAL 3D TOUR GOLF BALL AT RETICLE (with Cup Lip-Out "Corbata" Physics)
         const golfDeltaCm = effectiveDepth - st.targetDepth;
+        const golfLatDeltaCm = st.ballLateralCm - st.holeLateralCm;
         const isBallHoled =
           st.hasStarted &&
           st.velocity < 0.8 &&
-          Math.abs(golfDeltaCm) <= TARGET_PERFECT_TOLERANCE_CM;
+          Math.hypot(golfDeltaCm, golfLatDeltaCm) <= TARGET_PERFECT_TOLERANCE_CM;
         const isLipOut =
           st.hasStarted &&
           golfDeltaCm > TARGET_PERFECT_TOLERANCE_CM &&
-          golfDeltaCm <= 0.95;
+          golfDeltaCm <= 0.95 &&
+          Math.abs(golfLatDeltaCm) <= 0.95;
 
         // Smooth curved rim deflection around cup edge when lipping out by 3–9 mm
         let lipOutX = 0;
@@ -2689,7 +2823,8 @@ export default function App() {
         // Hole-sink celebration: the ball rolls to the cup centre, shrinks
         // and drops in (progress driven by st.holeSinkAt, set on a perfect)
         const sinkP = st.holeSinkAt > 0 ? holeSinkProgress(st.holeSinkAt, now) : 0;
-        const ballX = W / 2 + lipOutX * (1 - sinkP);
+        const ballX =
+          ballLatX * (1 - sinkP) + holeX * sinkP + lipOutX * (1 - sinkP);
         const ballY =
           sinkP > 0
             ? reticleY + (holeY + 3 - reticleY) * sinkP + sinkP * sinkP * 7
@@ -2706,12 +2841,12 @@ export default function App() {
           ctx.lineWidth = 7;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 21.5, -Math.PI * 0.35, Math.PI * 0.25);
+          ctx.arc(holeX, holeY, 21.5, -Math.PI * 0.35, Math.PI * 0.25);
           ctx.stroke();
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
           ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.arc(W / 2, holeY, 21.5, -Math.PI * 0.35, Math.PI * 0.25);
+          ctx.arc(holeX, holeY, 21.5, -Math.PI * 0.35, Math.PI * 0.25);
           ctx.stroke();
           ctx.restore();
         }
@@ -4048,7 +4183,15 @@ export default function App() {
       if (st.activeFeatureBanner && now < st.activeFeatureBanner.until) {
         ctx.textAlign = 'center';
         ctx.fillStyle = st.activeFeatureBanner.color;
-        ctx.font = '800 18px "JetBrains Mono", monospace';
+        // Shrink to fit: long feedback lines (e.g. depth + aim correction)
+        // must never spill past the screen edges.
+        let bannerFontPx = 18;
+        ctx.font = `800 ${bannerFontPx}px "JetBrains Mono", monospace`;
+        const bannerW = ctx.measureText(st.activeFeatureBanner.text).width;
+        if (bannerW > W - 20) {
+          bannerFontPx = Math.max(11, Math.floor((bannerFontPx * (W - 20)) / bannerW));
+          ctx.font = `800 ${bannerFontPx}px "JetBrains Mono", monospace`;
+        }
         ctx.fillText(st.activeFeatureBanner.text, W / 2, reticleY - 52);
       }
 
@@ -4079,6 +4222,7 @@ export default function App() {
           timeLeft: st.timeLeft,
           swipesLeft: st.swipesLeft,
           targetDepth: st.targetDepth,
+          holeLateralCm: st.holeLateralCm,
           streakCount: st.streakCount,
           streakThreshold: st.streakThreshold,
           heat: st.heat,
@@ -4117,6 +4261,10 @@ export default function App() {
     golfMode: boolean;
   }) => {
     const targetDepth = parseFloat((35 + Math.random() * 80).toFixed(1));
+    const holeLateralCm =
+      cfg.golfMode && cfg.mode === 'target'
+        ? computeHoleLateralCm(targetDepth, Math.random() * 2 - 1)
+        : 0;
     partyRef.current = {
       active: true,
       mode: cfg.mode,
@@ -4128,6 +4276,7 @@ export default function App() {
       totalRounds: cfg.totalRounds,
       ageRange: cfg.ageRange,
       targetDepth,
+      holeLateralCm,
       scores: [],
       cumulativePoints: {},
     };
@@ -4137,6 +4286,7 @@ export default function App() {
       mode: cfg.mode,
       golfMode: cfg.golfMode,
       targetDepth,
+      holeLateralCm,
       keepParty: true,
       challenge: null,
     });
@@ -4148,6 +4298,7 @@ export default function App() {
       mode: pr.mode,
       golfMode: pr.golfMode,
       targetDepth: pr.targetDepth,
+      holeLateralCm: pr.holeLateralCm,
       keepParty: true,
       challenge: null,
     });
@@ -4159,10 +4310,15 @@ export default function App() {
     pr.currentPlayerIdx = 0;
     pr.scores = [];
     pr.targetDepth = parseFloat((35 + Math.random() * 80).toFixed(1));
+    pr.holeLateralCm =
+      pr.golfMode && pr.mode === 'target'
+        ? computeHoleLateralCm(pr.targetDepth, Math.random() * 2 - 1)
+        : 0;
     startMatch({
       mode: pr.mode,
       golfMode: pr.golfMode,
       targetDepth: pr.targetDepth,
+      holeLateralCm: pr.holeLateralCm,
       keepParty: true,
       challenge: null,
     });
@@ -4175,10 +4331,15 @@ export default function App() {
     pr.scores = [];
     pr.cumulativePoints = {};
     pr.targetDepth = parseFloat((35 + Math.random() * 80).toFixed(1));
+    pr.holeLateralCm =
+      pr.golfMode && pr.mode === 'target'
+        ? computeHoleLateralCm(pr.targetDepth, Math.random() * 2 - 1)
+        : 0;
     startMatch({
       mode: pr.mode,
       golfMode: pr.golfMode,
       targetDepth: pr.targetDepth,
+      holeLateralCm: pr.holeLateralCm,
       keepParty: true,
       challenge: null,
     });
@@ -4197,6 +4358,7 @@ export default function App() {
       targetDepth: st.isDaily
         ? dailyInfo.targetDepth
         : activeChallenge?.targetDepth ?? (st.mode === 'target' ? st.targetDepth : undefined),
+      holeLateralCm: st.mode === 'target' || st.isDaily ? st.holeLateralCm : undefined,
       isVersusAi: st.isVersusAi,
       aiDifficulty: st.aiDifficulty,
       pcgSeed: activeChallenge?.seed,
@@ -4464,6 +4626,12 @@ export default function App() {
                     {lang === 'es'
                       ? `Detente justo antes de ${hud.targetDepth.toFixed(1)} cm`
                       : `Stop right before ${hud.targetDepth.toFixed(1)} cm`}
+                    {hud.golfMode &&
+                      (hud.mode === 'target' || hud.isDaily) &&
+                      Math.abs(hud.holeLateralCm) >= 2 &&
+                      (lang === 'es'
+                        ? ` · hoyo ${Math.abs(hud.holeLateralCm).toFixed(0)} cm a la ${hud.holeLateralCm > 0 ? 'derecha' : 'izquierda'}: inclina el flick`
+                        : ` · hole ${Math.abs(hud.holeLateralCm).toFixed(0)} cm to the ${hud.holeLateralCm > 0 ? 'right' : 'left'}: angle your flick`)}
                   </span>
                 )}
               </div>
