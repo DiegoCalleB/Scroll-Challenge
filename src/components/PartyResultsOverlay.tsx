@@ -19,6 +19,7 @@ export interface PartyRoundScore {
   name: string;
   depth: number;
   acc: number;
+  ballLateralCm?: number;
 }
 
 export interface PartyStateSnapshot {
